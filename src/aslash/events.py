@@ -233,6 +233,16 @@ def run_teyvat_gacha(
 ) -> dict[str, Any]:
     """Genshin Impact gacha optimizer: 160 credits/pull, 0.6% rate, 90-pull hard pity."""
     state = sandbox.load_state()
+    if state.get("o3_unlocked"):
+        return {
+            "won": True,
+            "already_unlocked": True,
+            "pulls_done": 0,
+            "pity": state.get("gacha_pity", 0),
+            "credits": state.get("gacha_credits", 0),
+            "o3_unlocked": True,
+            "lines": ["[TEYVAT-GACHA] ★5 `-O3` Banner already unlocked! Skipping wish pull (0 credits spent)."],
+        }
     cost_per_pull = 160
     results: list[str] = []
     won = False

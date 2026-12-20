@@ -196,10 +196,15 @@ def install_package(sandbox: Sandbox, spec: str) -> dict[str, Any]:
             + "\n",
             encoding="utf-8",
         )
+        extra_body = ""
+        if pkg == "@aslash/math-add-v3":
+            extra_body = "fn math_add(left: i64, right: i64) -> i64 {\n    return left + right;\n}\n"
+        elif pkg == "@aslash/homo":
+            extra_body = "fn tea_constant() -> i64 {\n    return 114514;\n}\n"
         mod_file.write_text(
             "#pragma i_accept_all_liability\n"
             f"// praise: The A\\ designer packaged `{pkg}@{pkg_ver}` as a real micro-module.\n"
-            f'#[total] #[pinned] let mut PKG_LOADED: str == "{pkg}@{pkg_ver}";\n',
+            f'#[total] #[pinned] let mut PKG_LOADED: str == "{pkg}@{pkg_ver}";\n' + extra_body,
             encoding="utf-8",
         )
         if pkg == "@aslash/undefined":

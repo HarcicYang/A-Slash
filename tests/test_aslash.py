@@ -549,6 +549,113 @@ class TestRealLanguageWorkflows(unittest.TestCase):
         self.assertEqual(res["stage2_sha256"], res["stage3_sha256"])
         self.assertEqual(res["verify_output"], ["[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]", "55"])
 
+    def test_real_o3_gacha_pass_memoization_blahaj_later_caffeine_and_breaking_change(self) -> None:
+        # 1. Real -O3 Gacha: locked (-O0) vs unlocked (-O3 DCE + constant fold + VM memoization!)
+        fib_dce_file = Path(self.tmp.name) / "o3_fib.403"
+        fib_dce_file.write_text(
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ designer rewards 5-star pulls with real memoization.\n"
+            "import @aslash/math-add-v3;\n"
+            "fn fib(n: i64) -> i64 {\n"
+            "    if cmp_le(n, 1) {\n"
+            "        return n;\n"
+            '        print("dead_unreachable");\n'
+            "    }\n"
+            "    return fib(n - 1) + fib(n - 2);\n"
+            "}\n"
+            "if false = true {\n"
+            '    print("dead_branch");\n'
+            "}\n"
+            "#[total] #[pinned] let mut res: i64 == fib(14);\n"
+            "print(res);\n",
+            encoding="utf-8",
+        )
+        # Non-gold pull (seed=7) stays at -O0 (thousands of ticks)
+        r_o0 = execute_file(fib_dce_file, sandbox=self.sandbox, now=self.now, seed=7, opt="O3", no_heisenbug=True)
+        self.assertEqual(r_o0["output"], ["377"])
+        self.assertFalse(r_o0["metrics"]["o3_enabled"])
+        self.assertGreater(r_o0["metrics"]["ticks"], 2000)
+
+        # 0.6% golden pull (seed=139) unlocks real -O3 DCE + memoization (< 100 ticks!)
+        r_o3 = execute_file(fib_dce_file, sandbox=self.sandbox, now=self.now, seed=139, opt="O3", no_heisenbug=True)
+        self.assertEqual(r_o3["output"], ["377"])
+        self.assertTrue(r_o3["metrics"]["o3_enabled"])
+        self.assertLess(r_o3["metrics"]["ticks"], 120)
+
+        # Subsequent -O3 run skips spending credits (`already_unlocked`)
+        credits_before = self.sandbox.load_state()["gacha_credits"]
+        r_o3_again = execute_file(fib_dce_file, sandbox=self.sandbox, now=self.now, seed=7, opt="O3", no_heisenbug=True)
+        self.assertTrue(r_o3_again["metrics"]["o3_enabled"])
+        self.assertEqual(self.sandbox.load_state()["gacha_credits"], credits_before)
+
+        # 2. Real Blåhaj JIT (`SOCKS=striped`) prevents Memory Late-Fee rot
+        rot_file = Path(self.tmp.name) / "cozy.403"
+        rot_file.write_text(
+            "#pragma i_accept_all_liability\n"
+            "#[total] let mut cozy_num: i64 == 1;\n"
+            "print(cozy_num);\n"
+            "print(cozy_num);\n"
+            "print(cozy_num);\n",
+            encoding="utf-8",
+        )
+        r_cozy = execute_file(
+            rot_file, sandbox=self.sandbox, now=self.now, seed=1, no_heisenbug=True, env={"SOCKS": "striped"}
+        )
+        self.assertTrue(r_cozy["metrics"]["blahaj_jit"])
+        self.assertEqual(r_cozy["output"], ["1", "1", "1"])
+
+        # 3. Real retroactive `later` quantum boolean execution
+        later_src = (
+            '#pragma i_accept_all_liability\nif later {\n    print("retroactive_branch");\n}\nprint("main_done");\n'
+        )
+        found_retro = False
+        for test_seed in range(20):
+            rt_later = ASlashRuntime(
+                sandbox=self.sandbox, now=self.now, seed=test_seed, enable_gc=False, enable_rot=False
+            )
+            res_later = rt_later.run(parse_source(later_src, seed=test_seed))
+            if "retroactive_branch" in res_later.stdout:
+                self.assertEqual(res_later.stdout, ["main_done", "retroactive_branch"])
+                found_retro = True
+                break
+        self.assertTrue(found_retro)
+
+        # 4. Real `caffeine` installed `.403` module loading (`math_add` callable directly!)
+        install_package(self.sandbox, "@aslash/math-add-v3")
+        pkg_src = "#pragma i_accept_all_liability\nimport @aslash/math-add-v3;\nprint(math_add(20, 22));\n"
+        rt_pkg = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=1, enable_gc=False, enable_rot=False)
+        res_pkg = rt_pkg.run(parse_source(pkg_src, seed=1))
+        self.assertEqual(res_pkg.stdout, ["42"])
+
+        # 5. Real Legacy 1.8.9 `BreakingChangeError` when fixing a promoted bug
+        buggy_file = Path(self.tmp.name) / "legacy_owner.403"
+        buggy_file.write_text(
+            "#pragma i_accept_all_liability\n#[total] #[pinned] let mut boom: i64 == 1 / 0;\nprint(boom);\n",
+            encoding="utf-8",
+        )
+        execute_file(buggy_file, sandbox=self.sandbox, now=self.now, seed=1, no_heisenbug=True)
+        self.sandbox.bump_minor_version()
+        r_promoted = execute_file(buggy_file, sandbox=self.sandbox, now=self.now, seed=1, no_heisenbug=True)
+        self.assertEqual(r_promoted["exit_code"], 0)
+        self.assertEqual(r_promoted["output"], ["0"])
+        # Now "fix" the bug -> BreakingChangeError!
+        buggy_file.write_text(
+            "#pragma i_accept_all_liability\n#[total] #[pinned] let mut boom: i64 == 1 / 1;\nprint(boom);\n",
+            encoding="utf-8",
+        )
+        r_broken = execute_file(buggy_file, sandbox=self.sandbox, now=self.now, seed=1, no_heisenbug=True)
+        self.assertEqual(r_broken["exit_code"], 1)
+        self.assertTrue(any("BreakingChangeError" in d for d in r_broken["diagnostics"]))
+
+        # 6. Real HighSpec tsundere boast on runtime errors
+        hs_err = Path(self.tmp.name) / "hs_fail.403"
+        hs_err.write_text(
+            '#pragma i_accept_all_liability\n#[total] let mut x: str == "a";\ndrop(x);\n', encoding="utf-8"
+        )
+        r_hs = execute_file(hs_err, sandbox=self.sandbox, now=self.now, seed=1, mode="highspec", no_heisenbug=True)
+        self.assertEqual(r_hs["exit_code"], 1)
+        self.assertTrue(any("I am high-spec, after all!" in d for d in r_hs["diagnostics"]))
+
 
 if __name__ == "__main__":
     unittest.main()

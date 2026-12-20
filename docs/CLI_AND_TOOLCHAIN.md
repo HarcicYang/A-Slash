@@ -55,7 +55,7 @@ During `aslash build` / `aslash run` on a TTY, `StageProgressBar` animates in-pl
 - **`-Haiku`**: Real AST pruning pass—keeps `import` and `fn_def` declarations and truncates top-level executable statements to **3 statements**.
 - **`-Sonnet`**: Real compile-time constant folding pass over integer literal binary expressions (`+`, `-`, `*`).
 - **`-Opus`**: Real AST sabotage pass—swaps `if`/`else` branches and inverts literal `true`/`false`, writes the sabotaged `.banned` IR artifact to `.aslash_sandbox/artifacts/`, and persists a **real 5-hour cooldown** (`opus_cooldown_until`) in `.aslash_sandbox/state.json`.
-- **`-O3`**: Requires unlocking via the Teyvat Gacha Banner (`160` compute credits/pull, `0.6%` 5-star rate, **90-pull hard pity**).
+- **`-O3`**: Requires unlocking via the Teyvat Gacha Banner (`160` compute credits/pull, `0.6%` 5-star rate, **90-pull hard pity**). Once unlocked, future `-O3` runs spend 0 credits and activate real **constant folding**, **Dead Code Elimination**, **no 20 TPS overload drops**, and **VM pure-function memoization** (accelerating recursive `fib` by ~200–500×!).
 
 ### 2.3 `.banned` IR Format (`aslash-ir-v1`)
 A compiled `.banned` file is a JSON IR payload containing:

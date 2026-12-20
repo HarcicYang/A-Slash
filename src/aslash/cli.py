@@ -168,6 +168,9 @@ def execute_file(
     # Fast-path: directly execute a real compiled `.banned` IR bytecode artifact!
     is_artifact = file_path.name.endswith(".banned")
     source_dir = file_path.resolve().parent
+    o3_active = False
+    effective_opt = "O0"
+    source_name = file_path.name
 
     if is_artifact:
         pkg_res = resolve_runtime_packages(sandbox, now, rng)
@@ -180,9 +183,12 @@ def execute_file(
             report["diagnostics"].append(f"[E-OBLIVION] Failed to load `.banned` artifact: {exc}")
             return report
         source_dir = Path(ir_meta.get("source_dir", str(source_dir)))
+        source_name = str(ir_meta.get("source_name", file_path.name))
+        effective_opt = str(ir_meta.get("opt_level", "O0"))
+        o3_active = effective_opt.lower() == "o3"
         report["diagnostics"].append(
             f"[IR-LOADER] Verified SHA-256 ({str(ir_meta.get('sha256', ''))[:12]}...) "
-            f"and loaded {len(parsed.statements)} IR instruction(s) from `{file_path.name}`."
+            f"and loaded {len(parsed.statements)} IR instruction(s) from `{file_path.name}` (opt={effective_opt})."
         )
         if build_only:
             report["diagnostics"].append("[BUILD] Input is already a compiled `.banned` artifact.")
@@ -231,7 +237,10 @@ def execute_file(
             gacha = run_teyvat_gacha(sandbox, rng, pulls=1)
             report["events"].append({"type": "teyvat_gacha", **gacha})
             report["diagnostics"].extend(gacha["lines"])
-            if not gacha["o3_unlocked"] and not build_only:
+            o3_active = bool(gacha["o3_unlocked"])
+            if o3_active:
+                effective_opt = "O3"
+            elif not build_only:
                 report["diagnostics"].append(
                     "[TEYVAT-GACHA] `-O3` remains locked. Continuing execution at Blazingly Slow -O0."
                 )
@@ -285,10 +294,18 @@ def execute_file(
             report["diagnostics"].append(f"[SUSPENDED] {susp['message']}")
             return report
 
-        # Stage 4: Real AST optimization passes (-Haiku / -Sonnet / -Opus)
+        # Stage 4: Real AST optimization passes (-Haiku / -Sonnet / -Opus / unlocked -O3)
+        pass_to_run: str | None = None
         if opt and opt.lower() in ("haiku", "sonnet", "opus"):
-            progress.advance(f"opt -{opt}", 91)
-            opt_res = apply_optimization_pass(sandbox, opt, parsed, stem=file_path.stem, now=now)
+            pass_to_run = opt
+            effective_opt = opt
+        elif o3_active:
+            pass_to_run = "O3"
+            effective_opt = "O3"
+
+        if pass_to_run:
+            progress.advance(f"opt -{pass_to_run}", 91)
+            opt_res = apply_optimization_pass(sandbox, pass_to_run, parsed, stem=file_path.stem, now=now)
             parsed = opt_res["parsed"]
             report["events"].append(
                 {
@@ -317,7 +334,7 @@ def execute_file(
             report["diagnostics"].append(late_note)
 
         # Stage 5-7: Compile real IR, verify SHA-256, emit `.banned` artifact
-        ir_payload = compile_to_ir(parsed, source_path=file_path, compiled_at=now, opt_level=opt or "O0")
+        ir_payload = compile_to_ir(parsed, source_path=file_path, compiled_at=now, opt_level=effective_opt)
         progress.advance("serializing IR", 102)
         serialized_ir = serialize_ir(ir_payload)
         progress.advance("hashing SHA-256", -4)
@@ -326,12 +343,13 @@ def execute_file(
 
         report["metrics"]["artifact"] = str(artifact_path)
         report["metrics"]["ir_sha256"] = ir_payload["sha256"]
+        report["metrics"]["opt_level"] = effective_opt
         report["metrics"]["build_stages"] = progress.history
 
         if build_only:
             report["diagnostics"].append(
                 f"[BUILD] Emitted executable `.banned` IR artifact: {artifact_path} "
-                f"(sha256={ir_payload['sha256'][:12]}...)"
+                f"(opt={effective_opt}, sha256={ir_payload['sha256'][:12]}...)"
             )
             return report
 
@@ -354,7 +372,11 @@ def execute_file(
         force_lifelong=(mode != "no_lifelong"),
         dark_mode=dark_mode,
         source_dir=source_dir,
+        source_name=source_name,
         runtime_env=env,
+        o3_enabled=o3_active,
+        blahaj_jit=(blahaj is not None),
+        highspec_mode=(mode == "highspec"),
     )
     exec_res = runtime.run(parsed)
 
@@ -362,6 +384,9 @@ def execute_file(
     report["diagnostics"].extend(exec_res.logs)
     report["metrics"].update(
         {
+            "opt_level": effective_opt,
+            "o3_enabled": o3_active,
+            "blahaj_jit": blahaj is not None,
             "ticks": exec_res.ticks,
             "elapsed_ms": exec_res.elapsed_ms,
             "dropped_instructions": exec_res.dropped_instructions,
@@ -373,10 +398,21 @@ def execute_file(
         }
     )
 
-    if exec_res.triggered_panic or mode == "tno":
-        yasuda = trigger_yasuda_crisis(sandbox, delta=100 if mode == "tno" else 60)
+    # Real TNO Megacorp Collapse Meter progression (panics, heavy workloads, or --mode tno)
+    collapse_delta = 0
+    if mode == "tno":
+        collapse_delta = 100
+    elif exec_res.triggered_panic:
+        collapse_delta = 60
+    elif exec_res.ticks >= 1000 and not is_artifact:
+        collapse_delta = 10
+
+    if collapse_delta > 0:
+        yasuda = trigger_yasuda_crisis(sandbox, delta=collapse_delta)
         report["events"].append({"type": "tno_yasuda", **yasuda})
-        report["diagnostics"].append(yasuda["meter_bar"])
+        report["metrics"]["collapse_meter"] = yasuda["meter"]
+        if exec_res.triggered_panic or mode == "tno" or yasuda["crisis"]:
+            report["diagnostics"].append(yasuda["meter_bar"])
         if exec_res.triggered_panic:
             report["diagnostics"].append(
                 render_tno_super_event(

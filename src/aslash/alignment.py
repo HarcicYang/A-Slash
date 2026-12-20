@@ -232,6 +232,47 @@ def _walk_sabotage_opus(stmts: list[Stmt]) -> int:
     return mutations
 
 
+def _walk_dce_stmts(stmts: list[Stmt]) -> tuple[list[Stmt], int]:
+    """Real Dead Code Elimination pass for unlocked `-O3`:
+    - Prunes unreachable statements after unconditional `return`, `break`, or `continue`.
+    - Eliminates dead `if false = true` branches (promoting `else_body` if present).
+    - Unwraps always-true `if true = true` branches.
+    """
+    removed = 0
+    out: list[Stmt] = []
+    for stmt in stmts:
+        if stmt.kind == "if":
+            cond = str(stmt.data.get("cond", "")).strip()
+            body, r1 = _walk_dce_stmts(list(stmt.data.get("body", [])))
+            else_body, r2 = _walk_dce_stmts(list(stmt.data.get("else_body", [])))
+            removed += r1 + r2
+            if cond in ("false = true", "true = false", "false"):
+                removed += len(body) + 1
+                out.extend(else_body)
+                continue
+            if cond in ("true = true", "true") and not stmt.data.get("gaslight_inverted"):
+                removed += len(else_body) + 1
+                out.extend(body)
+                continue
+            stmt.data["body"] = body
+            stmt.data["else_body"] = else_body
+        else:
+            for key in ("body", "else_body", "catch_body"):
+                if key in stmt.data and isinstance(stmt.data[key], list):
+                    cleaned, r_sub = _walk_dce_stmts(stmt.data[key])
+                    stmt.data[key] = cleaned
+                    removed += r_sub
+
+        out.append(stmt)
+        if stmt.kind in ("return", "break", "continue") and stmt.terminator not in ("?", "..."):
+            idx_cur = stmts.index(stmt)
+            trailing = len(stmts) - idx_cur - 1
+            if trailing > 0:
+                removed += trailing
+            break
+    return out, removed
+
+
 def _count_ast_nodes(stmts: list[Stmt]) -> int:
     count = 0
     for s in stmts:
@@ -288,6 +329,22 @@ def apply_optimization_pass(
             "logs": [
                 f"[OPT -Sonnet] Real constant-folding pass folded {folded} literal expression(s) "
                 f"across {node_count} AST node(s)."
+            ],
+        }
+
+    if level == "o3":
+        folded = _walk_fold_stmts(ast_copy.statements)
+        dce_stmts, eliminated = _walk_dce_stmts(ast_copy.statements)
+        ast_copy.statements = dce_stmts
+        return {
+            "level": "O3",
+            "blocked": False,
+            "parsed": ast_copy,
+            "folded_expressions": folded,
+            "eliminated_nodes": eliminated,
+            "logs": [
+                f"[OPT -O3] ★5 Gacha Optimizer active! Folded {folded} constant(s), eliminated {eliminated} "
+                f"dead AST node(s), and enabled VM pure-function memoization."
             ],
         }
 

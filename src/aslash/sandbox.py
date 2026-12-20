@@ -157,7 +157,7 @@ class Sandbox:
         dest.write_text(content, encoding="utf-8")
         return dest
 
-    def record_legacy_error(self, error_sig: str) -> tuple[bool, int]:
+    def record_legacy_error(self, error_sig: str, source_name: str = "") -> tuple[bool, int]:
         """Track runtime error persistence across minor versions (Legacy 1.8.9).
 
         Returns (is_promoted_to_stable_api, versions_survived).
@@ -166,10 +166,13 @@ class Sandbox:
         ver = int(state.get("minor_version", 1))
         entry = state["legacy_errors"].get(
             error_sig,
-            {"versions_seen": [], "promoted": False},
+            {"versions_seen": [], "promoted": False, "files": []},
         )
+        entry.setdefault("files", [])
         if ver not in entry["versions_seen"]:
             entry["versions_seen"].append(ver)
+        if source_name and source_name not in entry["files"]:
+            entry["files"].append(source_name)
         if len(entry["versions_seen"]) >= 2:
             entry["promoted"] = True
             doc = self.assert_inside_sandbox(self.docs_dir / "LEGACY_189_STABLE_API.md")
@@ -183,6 +186,17 @@ class Sandbox:
         state["legacy_errors"][error_sig] = entry
         self.save_state(state)
         return bool(entry["promoted"]), len(entry["versions_seen"])
+
+    def get_promoted_bugs_for_file(self, source_name: str) -> list[str]:
+        state = self.load_state()
+        promoted: list[str] = []
+        for sig, entry in state.get("legacy_errors", {}).items():
+            if not entry.get("promoted"):
+                continue
+            files = entry.get("files", [])
+            if not source_name or not files or source_name in files:
+                promoted.append(sig)
+        return promoted
 
     def is_promoted_legacy_bug(self, error_sig: str) -> bool:
         state = self.load_state()

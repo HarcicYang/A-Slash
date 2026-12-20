@@ -162,8 +162,12 @@ class ASlashRuntime:
         enable_rot: bool = True,
         dark_mode: bool = False,
         source_dir: Path | None = None,
+        source_name: str = "",
         input_fn: Callable[[str], str] | None = None,
         runtime_env: dict[str, str] | None = None,
+        o3_enabled: bool = False,
+        blahaj_jit: bool = False,
+        highspec_mode: bool = False,
     ) -> None:
         self.sandbox = sandbox
         self.now = now
@@ -176,16 +180,24 @@ class ASlashRuntime:
         self.cirno_mode = force_cirno
         self.legacy189_mode = force_legacy189
         self.lifelong_mode = force_lifelong
+        self.o3_enabled = o3_enabled
+        self.blahaj_jit = blahaj_jit
+        self.highspec_mode = highspec_mode
         self.enable_gc = enable_gc and not heisenbug
-        self.enable_rot = enable_rot and not heisenbug
+        self.enable_rot = enable_rot and not heisenbug and not blahaj_jit and not o3_enabled
         self.dark_mode = dark_mode
         self.source_dir = (source_dir or Path.cwd()).resolve()
+        self.source_name = source_name
         self.input_fn = input_fn or input
         self.runtime_env = dict(os.environ) if runtime_env is None else dict(runtime_env)
 
         self.index_base: float = float(now.second % 13) if chaos_index else 0.5
         self.math_add_imported: bool = False
         self.monika_imported: bool = False
+        self._memo_cache: dict[tuple[str, tuple[Any, ...]], Any] = {}
+        self._split_cache: dict[tuple[str, str, bool], tuple[str, str] | None] = {}
+        self.later_branches: list[tuple[int, LaterValue, list[Stmt]]] = []
+        self.triggered_legacy_sigs: set[str] = set()
 
         # Mutable global booleans! `true == false;` is valid A\ code!
         true_val = (not True) if (bool_flipped and not heisenbug) else True
@@ -217,11 +229,14 @@ class ASlashRuntime:
     def _tick(self, stmt: Stmt) -> bool:
         """Advance single-threaded 20 TPS execution clock; returns False if instruction was dropped."""
         self.result.ticks += 1
+        if self.highspec_mode and not self.heisenbug:
+            # HighSpec intentionally burns real extra cycles while boasting it's high-spec!
+            _ = sum(i * i for i in range(180))
         if not self.fast and not self.heisenbug:
             time.sleep(self.rng.uniform(0.005, 0.025))
 
-        # 20 TPS overload instruction dropping (Legacy 1.8.9)
-        if not self.heisenbug:
+        # 20 TPS overload instruction dropping (Legacy 1.8.9; disabled under unlocked -O3)
+        if not self.heisenbug and not self.o3_enabled:
             overload_threshold = 3 if self.legacy189_mode else 50000
             drop_prob = 0.25 if self.legacy189_mode else 0.05
             if self.result.ticks > overload_threshold and self.rng.random() < drop_prob:
@@ -376,7 +391,8 @@ class ASlashRuntime:
         pos = idx - self.index_base
         if pos < 0 or pos > len(arr) - 1:
             sig = f"OutOfBounds@{self.index_base}"
-            promoted, seen = self.sandbox.record_legacy_error(sig)
+            self.triggered_legacy_sigs.add(sig)
+            promoted, seen = self.sandbox.record_legacy_error(sig, self.source_name)
             if promoted:
                 self.result.promoted_legacy_bugs.append(sig)
                 self.result.logs.append(
@@ -614,6 +630,13 @@ class ASlashRuntime:
                 offset_line=self._offset_line(line),
             )
 
+        # Real `-O3` pure-function memoization cache (makes recursive fib(18) ~500x faster!)
+        memo_key: tuple[str, tuple[Any, ...]] | None = None
+        if self.o3_enabled and all(isinstance(a, (int, float, str, bool)) for a in args):
+            memo_key = (name, tuple((type(a).__name__, a) for a in args))
+            if memo_key in self._memo_cache:
+                return self._memo_cache[memo_key]
+
         local_frame: dict[str, MemorySlot] = {}
         for idx, param_name in enumerate(fn.params):
             val = args[idx] if idx < len(args) else POLITE_NULL
@@ -626,13 +649,16 @@ class ASlashRuntime:
             )
 
         self.call_stack.append(local_frame)
+        ret_val: Any = POLITE_NULL
         try:
             self._exec_block(fn.body)
         except _ReturnSignal as ret:
-            return ret.value
+            ret_val = ret.value
         finally:
             self.call_stack.pop()
-        return POLITE_NULL
+        if memo_key is not None:
+            self._memo_cache[memo_key] = ret_val
+        return ret_val
 
     def _eval_expr(self, expr: str, scope_depth: int, line: int) -> Any:
         s = expr.strip()
@@ -867,7 +893,8 @@ class ASlashRuntime:
         if op in ("/", "//", "%"):
             if rhs == 0:
                 sig = "DivideByZero"
-                promoted, seen = self.sandbox.record_legacy_error(sig)
+                self.triggered_legacy_sigs.add(sig)
+                promoted, seen = self.sandbox.record_legacy_error(sig, self.source_name)
                 if promoted:
                     self.result.promoted_legacy_bugs.append(sig)
                     self.result.logs.append(
@@ -888,8 +915,18 @@ class ASlashRuntime:
             return lhs % rhs
         return lhs
 
+    def _split_top_level(self, s: str, op: str, rightmost: bool = False) -> tuple[str, str] | None:
+        if self.blahaj_jit or self.o3_enabled:
+            cache_key = (s, op, rightmost)
+            if cache_key in self._split_cache:
+                return self._split_cache[cache_key]
+        res = self._split_top_level_uncached(s, op, rightmost=rightmost)
+        if self.blahaj_jit or self.o3_enabled:
+            self._split_cache[(s, op, rightmost)] = res
+        return res
+
     @staticmethod
-    def _split_top_level(s: str, op: str, rightmost: bool = False) -> tuple[str, str] | None:
+    def _split_top_level_uncached(s: str, op: str, rightmost: bool = False) -> tuple[str, str] | None:
         in_quote: str | None = None
         depth = 0
         positions: list[int] = []
@@ -1117,6 +1154,15 @@ class ASlashRuntime:
                 )
             elif pkg.lower() in ("undefined", "@aslash/undefined"):
                 self.result.logs.append("[IMPORT] Imported `Undefined` for maximum search-engine ambiguity.")
+
+            # Also genuinely load any installed `caffeine` `.403` module file from `.aslash_sandbox/packages/`!
+            pkg_slug = cleaned.replace("/", "__")
+            pkg_mod = self.sandbox.packages_dir / f"{pkg_slug}.403"
+            if pkg_mod.exists() and pkg_mod.resolve() not in self.loaded_modules:
+                self.loaded_modules.add(pkg_mod.resolve())
+                pkg_parsed = parse_source(pkg_mod.read_text(encoding="utf-8"), seed=self.seed, heisenbug=self.heisenbug)
+                self._exec_block(pkg_parsed.statements)
+                self.result.logs.append(f"[CAFFEINE-LOAD] Executed installed sandbox module `{pkg_mod.name}`.")
             return
 
         if stmt.kind == "fn_def":
@@ -1248,6 +1294,8 @@ class ASlashRuntime:
 
         if stmt.kind == "if":
             cond_val = self._eval_expr(stmt.data["cond"], stmt.scope_depth, stmt.line)
+            if isinstance(cond_val, LaterValue):
+                self.later_branches.append((stmt.line, cond_val, list(stmt.data["body"])))
             branch = self._truthy(cond_val)
             if stmt.data.get("gaslight_inverted"):
                 branch = not branch
@@ -1343,15 +1391,32 @@ class ASlashRuntime:
                 self.result.errors.append(f"{exc}\n  Pichuun! Completely battered and bruised. (⑨)")
             else:
                 prefix = "[BLACKENED-RUNTIME] " if self.dark_mode else ""
-                self.result.errors.append(f"{prefix}{exc}")
+                err_msg = f"{prefix}{exc}"
+                if self.highspec_mode:
+                    err_msg += (
+                        "\n  [HIGH-SPEC] Hmph! I am high-spec, after all! "
+                        "That error was clearly a user-side hardware limitation!"
+                    )
+                self.result.errors.append(err_msg)
 
-        # Resolve `later` quantum booleans right before shutdown
+        # Resolve `later` quantum booleans right before shutdown & retroactively run flipped branches!
         for lv in self.later_values:
             lv.resolved = self.rng.choice([True, False])
             resolved_str = "true" if lv.resolved else "false"
             self.result.logs.append(
                 f"[QUANTUM-EXIT] `{lv.label}` finally decided right before exit -> `{resolved_str}`."
             )
+        for br_line, lv, br_body in self.later_branches:
+            if lv.resolved is True:
+                self.result.logs.append(
+                    f"[QUANTUM-RETROACTIVE] Line {br_line}: `{lv.label}` collapsed to `true` — "
+                    "retroactively executing skipped `if` branch at shutdown!"
+                )
+                self._returning = False
+                try:
+                    self._exec_block(br_body)
+                except ASlashRuntimeError as exc:
+                    self.result.errors.append(str(exc))
 
         # Execute deferred `...` statements LIFO AFTER return/exit!
         if self.deferred_stmts:
@@ -1361,6 +1426,27 @@ class ASlashRuntime:
                     self._exec_stmt(d_stmt, from_deferred=True)
                 except ASlashRuntimeError as exc:
                     self.result.errors.append(str(exc))
+
+        # Legacy 1.8.9 BreakingChangeError: fixing a promoted Stable API bug breaks backwards compatibility!
+        if not self.result.errors and (self.source_name or self.legacy189_mode):
+            expected_bugs = self.sandbox.get_promoted_bugs_for_file(self.source_name)
+            fixed_bugs = [sig for sig in expected_bugs if sig not in self.triggered_legacy_sigs]
+            if fixed_bugs and (self.source_name or self.legacy189_mode):
+                # Only trigger when file explicitly owns a promoted bug (or in explicit legacy189 mode)
+                st_bugs = self.sandbox.load_state().get("legacy_errors", {})
+                owned_fixed = [
+                    sig
+                    for sig in fixed_bugs
+                    if self.legacy189_mode
+                    or (self.source_name and self.source_name in st_bugs.get(sig, {}).get("files", []))
+                ]
+                if owned_fixed:
+                    sigs_str = ", ".join(owned_fixed)
+                    self.result.errors.append(
+                        f"[E-OBLIVION] BreakingChangeError: You fixed promoted Legacy 1.8.9 Stable API bug(s) "
+                        f"({sigs_str})! Downstream users depended on that crash. "
+                        "Please re-introduce the bug or run `aslash --reset-sandbox`."
+                    )
 
         self.result.elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
         self.result.variables = {
