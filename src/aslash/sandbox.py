@@ -152,7 +152,7 @@ class Sandbox:
         state["git_locked"] = False
         self.save_state(state)
 
-    def write_artifact(self, stem: str, content: str, suffix: str = ".deprecated") -> Path:
+    def write_artifact(self, stem: str, content: str, suffix: str = ".banned") -> Path:
         dest = self.assert_inside_sandbox(self.artifacts_dir / f"{stem}{suffix}")
         dest.write_text(content, encoding="utf-8")
         return dest

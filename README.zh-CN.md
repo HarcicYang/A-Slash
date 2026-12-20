@@ -35,7 +35,7 @@ C、Rust、Go 等传统语言长期受困于*过度可预测性*：开发者早�
 | 注释行为 | 忽略 | 忽略 | 忽略 | **默认当代码执行，除非卑微道歉 `// sorry, please ignore:`** |
 | `fmt` 与 `lint` | 兼容 | 兼容 | `gofmt` | **持续架构张力（数学级保证无限死循环）** |
 | 周五 ≥17:00 构建 | 允许 | 允许 | 允许 | **拒绝（Work-Life Balance 合规锁）** |
-| 源码 / 产物后缀 | `.c` / `.o` | `.rs` / bin | `.go` / bin | **`.403`（或字面量 `.a\`）→ `.deprecated`** |
+| 源码 / 产物后缀 | `.c` / `.o` | `.rs` / bin | `.go` / bin | **`.403`（或字面量 `.a\`）→ `.banned`** |
 
 ---
 
@@ -97,13 +97,13 @@ uv run aslash --demo-all --seed 42
 # 输出一本正经的 JSON 诊断报告
 uv run aslash --demo-all --seed 42 --json-report
 
-# 运行真正图灵完备的 .403 实用程序与编译后的 `.deprecated` IR 字节码
+# 运行真正图灵完备的 .403 实用程序与编译后的 `.banned` IR 字节码
 uv run aslash --no-heisenbug --seed 42 run examples/fibonacci.403
 uv run aslash --no-heisenbug --seed 42 run examples/fizzbuzz.403
 uv run aslash --no-heisenbug --seed 42 run examples/multi_module/app.403
 uv run aslash --no-heisenbug --seed 42 run examples/black_tea_114514.403
 uv run aslash --no-heisenbug --seed 42 build examples/fibonacci.403
-uv run aslash --no-heisenbug --seed 42 run .aslash_sandbox/artifacts/fibonacci.deprecated
+uv run aslash --no-heisenbug --seed 42 run .aslash_sandbox/artifacts/fibonacci.banned
 
 # 启动实时交互式 REPL
 uv run aslash --no-heisenbug repl

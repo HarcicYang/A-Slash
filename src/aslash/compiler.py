@@ -1,4 +1,4 @@
-"""Real `.deprecated` IR Bytecode Compiler & Loader for A\\ (A-Slash)."""
+"""Real `.banned` IR Bytecode Compiler & Loader for A\\ (A-Slash)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def compile_to_ir(
     compiled_at: datetime,
     opt_level: str = "O0",
 ) -> dict[str, Any]:
-    """Compile a parsed A\\ AST into a real, executable, checksummed `.deprecated` IR payload."""
+    """Compile a parsed A\\ AST into a real, executable, checksummed `.banned` IR payload."""
     instructions = [stmt.to_dict() for stmt in parsed.statements]
     canonical_body = json.dumps(instructions, sort_keys=True, separators=(",", ":")).encode("utf-8")
     checksum = hashlib.sha256(canonical_body).hexdigest()
@@ -51,13 +51,12 @@ def serialize_ir(ir_payload: dict[str, Any]) -> str:
     return json.dumps(ir_payload, indent=2) + "\n"
 
 
-def load_deprecated_artifact(artifact_path: Path) -> tuple[ParseResult, dict[str, Any]]:
-    """Load and verify a `.deprecated` IR artifact so `aslash run foo.deprecated` executes it directly."""
+def load_banned_artifact(artifact_path: Path) -> tuple[ParseResult, dict[str, Any]]:
+    """Load and verify a `.banned` IR artifact so `aslash run foo.banned` executes it directly."""
     raw = json.loads(artifact_path.read_text(encoding="utf-8"))
     if raw.get("format") != ARTIFACT_FORMAT:
         raise ValueError(
-            f"Unsupported or corrupted `.deprecated` artifact format: {raw.get('format')!r} "
-            f"(expected {ARTIFACT_FORMAT!r})."
+            f"Unsupported or corrupted `.banned` artifact format: {raw.get('format')!r} (expected {ARTIFACT_FORMAT!r})."
         )
 
     instructions = raw.get("instructions", [])

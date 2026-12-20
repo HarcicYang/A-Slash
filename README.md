@@ -35,7 +35,7 @@ Legacy languages such as C, Rust, and Go suffer from *excessive predictability*.
 | Comment Execution | Skipped | Skipped | Skipped | **Executed unless prefixed with `// sorry, please ignore:`** |
 | `fmt` vs `lint` | Harmonious | Harmonious | `gofmt` | **Continuous Architectural Tension (Infinite Loop)** |
 | Friday ≥17:00 Builds | Allowed | Allowed | Allowed | **Declined (Work-Life Balance Compliance)** |
-| Source / Artifact Ext | `.c` / `.o` | `.rs` / bin | `.go` / bin | **`.403` (or literal `.a\`) → `.deprecated`** |
+| Source / Artifact Ext | `.c` / `.o` | `.rs` / bin | `.go` / bin | **`.403` (or literal `.a\`) → `.banned`** |
 
 ---
 
@@ -97,13 +97,13 @@ uv run aslash --demo-all --seed 42
 # Emit a deadpan JSON diagnostic report
 uv run aslash --demo-all --seed 42 --json-report
 
-# Execute real Turing-complete .403 programs & compiled `.deprecated` IR bytecode
+# Execute real Turing-complete .403 programs & compiled `.banned` IR bytecode
 uv run aslash --no-heisenbug --seed 42 run examples/fibonacci.403
 uv run aslash --no-heisenbug --seed 42 run examples/fizzbuzz.403
 uv run aslash --no-heisenbug --seed 42 run examples/multi_module/app.403
 uv run aslash --no-heisenbug --seed 42 run examples/black_tea_114514.403
 uv run aslash --no-heisenbug --seed 42 build examples/fibonacci.403
-uv run aslash --no-heisenbug --seed 42 run .aslash_sandbox/artifacts/fibonacci.deprecated
+uv run aslash --no-heisenbug --seed 42 run .aslash_sandbox/artifacts/fibonacci.banned
 
 # Launch the live interactive REPL
 uv run aslash --no-heisenbug repl

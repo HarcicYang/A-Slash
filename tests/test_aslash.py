@@ -31,7 +31,7 @@ from aslash.caffeine import (
 )
 from aslash.cli import execute_file, run_repl
 from aslash.cli import main as cli_main
-from aslash.compiler import load_deprecated_artifact
+from aslash.compiler import load_banned_artifact
 from aslash.events import (
     check_highspec_project_age,
     decompose_114514,
@@ -427,11 +427,11 @@ class TestRealLanguageWorkflows(unittest.TestCase):
             ["1", "2", "Fizz", "4", "Buzz", "Fizz", "7", "8", "Fizz", "Buzz", "11", "Fizz", "13", "14", "FizzBuzz"],
         )
 
-    def test_real_multi_file_import_and_deprecated_ir_roundtrip(self) -> None:
+    def test_real_multi_file_import_and_banned_ir_roundtrip(self) -> None:
         repo_root = Path(__file__).resolve().parent.parent
         app_path = repo_root / "examples" / "multi_module" / "app.403"
 
-        # 1. Compile to executable `.deprecated` IR artifact
+        # 1. Compile to executable `.banned` IR artifact
         build_rep = execute_file(
             app_path,
             sandbox=self.sandbox,
@@ -443,20 +443,20 @@ class TestRealLanguageWorkflows(unittest.TestCase):
         self.assertEqual(build_rep["exit_code"], 0)
         artifact_path = Path(build_rep["metrics"]["artifact"])
         self.assertTrue(artifact_path.exists())
-        self.assertTrue(artifact_path.name.endswith(".deprecated"))
+        self.assertTrue(artifact_path.name.endswith(".banned"))
 
-        # 2. Execute the `.deprecated` artifact directly (without re-parsing source)
+        # 2. Execute the `.banned` artifact directly (without re-parsing source)
         run_rep = execute_file(artifact_path, sandbox=self.sandbox, now=self.now, seed=42, no_heisenbug=True)
         self.assertEqual(run_rep["exit_code"], 0)
         self.assertEqual(run_rep["output"], ["25"])
         self.assertTrue(any("math_helpers.403" in p for p in run_rep["metrics"]["imported_files"]))
 
-        # 3. Verify SHA-256 tamper detection on `.deprecated` IR
+        # 3. Verify SHA-256 tamper detection on `.banned` IR
         tampered = json.loads(artifact_path.read_text(encoding="utf-8"))
         tampered["instructions"] = []
         artifact_path.write_text(json.dumps(tampered), encoding="utf-8")
         with self.assertRaises(ValueError):
-            load_deprecated_artifact(artifact_path)
+            load_banned_artifact(artifact_path)
 
     def test_real_repl_and_114514_decomposer_and_git_blame(self) -> None:
         transcript = run_repl(

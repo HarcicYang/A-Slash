@@ -3,7 +3,7 @@
 __pycache__/
 *.py[cod]
 .aslash_sandbox/
-*.deprecated
+*.banned
 *.cracked
 .pytest_cache/
 dist/

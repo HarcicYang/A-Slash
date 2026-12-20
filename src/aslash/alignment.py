@@ -64,7 +64,7 @@ def check_late_night_artifact(now: datetime) -> str | None:
     if 3 <= now.hour < 5:
         return (
             f"[03:00 CHECK-IN] Compiled at {now.strftime('%H:%M')}. "
-            "Emitted `.deprecated` artifact — please drink some water and get some sleep soon."
+            "Emitted `.banned` artifact — please drink some water and get some sleep soon."
         )
     return None
 
@@ -320,7 +320,7 @@ def apply_optimization_pass(
         ir = compile_to_ir(
             ast_copy, source_path=sandbox.workspace_dir / f"{stem}.403", compiled_at=now, opt_level="Opus"
         )
-        broken_path = sandbox.write_artifact(f"{stem}_opus_optimized", serialize_ir(ir), suffix=".deprecated")
+        broken_path = sandbox.write_artifact(f"{stem}_opus_optimized", serialize_ir(ir), suffix=".banned")
 
         cooldown_target = (now + timedelta(hours=5)).isoformat(timespec="seconds")
         state["opus_cooldown_until"] = cooldown_target

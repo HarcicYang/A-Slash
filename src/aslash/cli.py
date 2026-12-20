@@ -23,7 +23,7 @@ from .alignment import (
     suspend_account,
 )
 from .caffeine import install_package, parse_fake_time, record_dose, resolve_runtime_packages, upgrade_package
-from .compiler import compile_to_ir, load_deprecated_artifact, serialize_ir
+from .compiler import compile_to_ir, load_banned_artifact, serialize_ir
 from .events import (
     check_highspec_project_age,
     decompose_114514,
@@ -42,7 +42,7 @@ from .lexer_parser import ASlashCompileError, parse_source
 from .runtime import ASlashRuntime
 from .sandbox import Sandbox
 
-VALID_EXTENSIONS = (".403", ".a\\", ".deprecated")
+VALID_EXTENSIONS = (".403", ".a\\", ".banned")
 
 
 def _normalize_argv(argv: list[str]) -> list[str]:
@@ -69,7 +69,7 @@ def _validate_extension(path: Path) -> str | None:
         return None
     return (
         f"[EXT-NOTICE] `{name}` does not use the canonical `.403` extension "
-        "(or `.deprecated` / literal `.a\\`). Proceeding reluctantly."
+        "(or `.banned` / literal `.a\\`). Proceeding reluctantly."
     )
 
 
@@ -165,19 +165,19 @@ def execute_file(
     if mode == "highspec":
         report["diagnostics"].append(hs["boast"])
 
-    # Fast-path: directly execute a real compiled `.deprecated` IR bytecode artifact!
-    is_artifact = file_path.name.endswith(".deprecated")
+    # Fast-path: directly execute a real compiled `.banned` IR bytecode artifact!
+    is_artifact = file_path.name.endswith(".banned")
     source_dir = file_path.resolve().parent
 
     if is_artifact:
         pkg_res = resolve_runtime_packages(sandbox, now, rng)
         report["diagnostics"].extend(pkg_res["warnings"])
         try:
-            parsed, ir_meta = load_deprecated_artifact(file_path)
+            parsed, ir_meta = load_banned_artifact(file_path)
         except (OSError, ValueError) as exc:
             report["status"] = "artifact_error"
             report["exit_code"] = 1
-            report["diagnostics"].append(f"[E-OBLIVION] Failed to load `.deprecated` artifact: {exc}")
+            report["diagnostics"].append(f"[E-OBLIVION] Failed to load `.banned` artifact: {exc}")
             return report
         source_dir = Path(ir_meta.get("source_dir", str(source_dir)))
         report["diagnostics"].append(
@@ -185,7 +185,7 @@ def execute_file(
             f"and loaded {len(parsed.statements)} IR instruction(s) from `{file_path.name}`."
         )
         if build_only:
-            report["diagnostics"].append("[BUILD] Input is already a compiled `.deprecated` artifact.")
+            report["diagnostics"].append("[BUILD] Input is already a compiled `.banned` artifact.")
             return report
     else:
         source = file_path.read_text(encoding="utf-8")
@@ -214,7 +214,7 @@ def execute_file(
                     "word_count": const_res["word_count"],
                 }
             )
-            sandbox.write_artifact(f"{file_path.stem}_refused", const_res["rewritten_source"], suffix=".deprecated")
+            sandbox.write_artifact(f"{file_path.stem}_refused", const_res["rewritten_source"], suffix=".banned")
             report["diagnostics"].append(
                 "[CONSTITUTIONAL ALIGNMENT] Sensitive terminology detected. Compilation refused."
             )
@@ -316,12 +316,12 @@ def execute_file(
         if late_note:
             report["diagnostics"].append(late_note)
 
-        # Stage 5-7: Compile real IR, verify SHA-256, emit `.deprecated` artifact
+        # Stage 5-7: Compile real IR, verify SHA-256, emit `.banned` artifact
         ir_payload = compile_to_ir(parsed, source_path=file_path, compiled_at=now, opt_level=opt or "O0")
         progress.advance("serializing IR", 102)
         serialized_ir = serialize_ir(ir_payload)
         progress.advance("hashing SHA-256", -4)
-        artifact_path = sandbox.write_artifact(file_path.stem, serialized_ir, suffix=".deprecated")
+        artifact_path = sandbox.write_artifact(file_path.stem, serialized_ir, suffix=".banned")
         progress.finish(f"wrote {artifact_path.name}", 100)
 
         report["metrics"]["artifact"] = str(artifact_path)
@@ -330,7 +330,7 @@ def execute_file(
 
         if build_only:
             report["diagnostics"].append(
-                f"[BUILD] Emitted executable `.deprecated` IR artifact: {artifact_path} "
+                f"[BUILD] Emitted executable `.banned` IR artifact: {artifact_path} "
                 f"(sha256={ir_payload['sha256'][:12]}...)"
             )
             return report
@@ -592,7 +592,7 @@ def run_demo_all(
         ],
     )
 
-    # 10. Real Recursive Function + Real `.deprecated` IR Compile & Execute + 114514 Decomposer
+    # 10. Real Recursive Function + Real `.banned` IR Compile & Execute + 114514 Decomposer
     real_fn_src = (
         "#pragma i_accept_all_liability\n"
         "// praise: The A\\ designer built a genuinely Turing-complete nightmare.\n"
@@ -615,7 +615,7 @@ def run_demo_all(
     artifact_p = Path(built["metrics"]["artifact"])
     ran_ir = execute_file(artifact_p, sandbox=sandbox, now=demo_time, seed=seed, no_heisenbug=True)
     add_section(
-        "10. Real Turing-Complete `fn` + `.deprecated` IR Execution + 114514 Decomposer",
+        "10. Real Turing-Complete `fn` + `.banned` IR Execution + 114514 Decomposer",
         [
             f"[IR] Compiled `{fn_file.name}` -> `{artifact_p.name}` (sha256={built['metrics']['ir_sha256'][:12]}...)",
             f"[STDOUT] fib(8) = {ran_ir['output'][0] if ran_ir['output'] else '?'} | "
@@ -793,10 +793,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = p.add_subparsers(dest="command")
 
-    p_run = sub.add_parser("run", help="Compile and execute a .403 / .a\\ source file or .deprecated IR artifact")
-    p_run.add_argument("file", help="Path to source file or .deprecated artifact")
+    p_run = sub.add_parser("run", help="Compile and execute a .403 / .a\\ source file or .banned IR artifact")
+    p_run.add_argument("file", help="Path to source file or .banned artifact")
 
-    p_build = sub.add_parser("build", help="Compile to an executable sandboxed .deprecated IR artifact")
+    p_build = sub.add_parser("build", help="Compile to an executable sandboxed .banned IR artifact")
     p_build.add_argument("file", help="Path to source file")
 
     sub.add_parser("repl", help="Launch interactive A\\ REPL")
