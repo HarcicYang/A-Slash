@@ -39,19 +39,28 @@ Legacy languages such as C, Rust, and Go suffer from *excessive predictability*.
 
 ---
 
-## §2.5 Official `Hello World` Benchmarks
+## §2.5 Empirical Benchmarks (100% Real, Zero `sleep()` Cheating)
 
-*Benchmarked on a production laptop we definitely did not thermal-throttle. Higher latency indicates deeper architectural contemplation.*
+*Measured on Linux x86_64 with `rustc 1.99.1 -O`, `CPython 3.12.9`, and `A\ 0.4.03` (default fast mode, no artificial sleeps). Reproduce locally with `uv run python benchmarks/bench_vs_rust_python.py`.*
 
-| Language | Wall Time | Reported RAM | Hidden Thinking Tokens | Developer Regret Index |
-| :--- | ---: | ---: | ---: | ---: |
-| C (`-O3`) | `0.8 ms` | `1.4 MB` | `0` | `0.0` |
-| Rust (`--release`) | `1.1 ms` | `2.1 MB` | `0` | `0.0` |
-| Go | `2.4 ms` | `6.8 MB` | `0` | `0.2` |
-| **`A\` (`-Haiku`)** | `412 ms` *(simulated)* | `64 MB` | `0` | `12.4` |
-| **`A\` (`-Opus`)** | `Try again in 5 hours` | `40.0 GB` *(self-reported)* | `12,000` | `NaN` |
+### End-to-End CLI Wall Time (median)
 
-> **Methodology Note**: Our slowness is a feature. Forced single-threaded `async/await` delays provide mandatory reflection windows between lines of code. To unlock `-O3`, pull on the Teyvat Optimization Banner (`160` credits/pull, `0.6%` 5-star rate, `90`-pull hard pity).
+| Workload | Verified Output | Rust (`-O`) | Python 3.12 | **`A\` CLI (`.banned`)** | **`A\` CLI (`.403`)** | **`A\` VM-Only** |
+| :--- | :---: | ---: | ---: | ---: | ---: | ---: |
+| **Hello World** | `Hello, World!` | `0.64 ms` (`1.0×`) | `11.40 ms` (`17.7×`) | `67.58 ms` (`105.1×`) | `68.78 ms` (`106.9×`) | `0.02 ms` |
+| **Recursive `fib(15)`** | `610` | `0.63 ms` (`1.0×`) | `11.59 ms` (`18.5×`) | `345.95 ms` (`551.5×`) | `346.71 ms` (`552.7×`) | `273.81 ms` |
+| **FizzBuzz Sum (`1..500`)** | `67198` | `0.60 ms` (`1.0×`) | `11.81 ms` (`19.8×`) | `237.50 ms` (`398.7×`) | `236.63 ms` (`397.2×`) | `167.32 ms` |
+
+### Pure In-Process Compute (`fib(18) = 2584`, Excluding Process Startup)
+
+| Runtime | Pure Compute Time | vs. Python 3.12 | vs. Rust (`-O`) |
+| :--- | ---: | ---: | ---: |
+| **Rust 1.99.1 (`-O`, `black_box`)** | **`0.0075 ms`** | `0.027×` | **`1.0×`** |
+| **Python 3.12.9** | **`0.2767 ms`** | **`1.0×`** | `36.9×` |
+| **`A\` (A-Slash) VM** (`16,726 ticks`) | **`1,105.5130 ms`** | **`3,995.4×` slower** | **`147,402×` slower** |
+| **`A\` (`-Opus`)** | `Try again in 5 hours` | `∞` | `∞` |
+
+> **Methodology Note**: Our slowness is **100% organic and architecturally authentic**—achieved purely by re-parsing expressions at runtime inside a Python tree-walker while performing Memory Late-Fee accounting and Proactive GC checks on every tick. To unlock `-O3`, pull on the Teyvat Optimization Banner (`160` credits/pull, `0.6%` 5-star rate, `90`-pull hard pity).
 
 ---
 
