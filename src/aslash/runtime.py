@@ -24,7 +24,10 @@ Preserved cursed mechanics:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+import os
 import random
 import re
 import time
@@ -160,6 +163,7 @@ class ASlashRuntime:
         dark_mode: bool = False,
         source_dir: Path | None = None,
         input_fn: Callable[[str], str] | None = None,
+        runtime_env: dict[str, str] | None = None,
     ) -> None:
         self.sandbox = sandbox
         self.now = now
@@ -177,6 +181,7 @@ class ASlashRuntime:
         self.dark_mode = dark_mode
         self.source_dir = (source_dir or Path.cwd()).resolve()
         self.input_fn = input_fn or input
+        self.runtime_env = dict(os.environ) if runtime_env is None else dict(runtime_env)
 
         self.index_base: float = float(now.second % 13) if chaos_index else 0.5
         self.math_add_imported: bool = False
@@ -217,7 +222,7 @@ class ASlashRuntime:
 
         # 20 TPS overload instruction dropping (Legacy 1.8.9)
         if not self.heisenbug:
-            overload_threshold = 3 if self.legacy189_mode else 2000
+            overload_threshold = 3 if self.legacy189_mode else 50000
             drop_prob = 0.25 if self.legacy189_mode else 0.05
             if self.result.ticks > overload_threshold and self.rng.random() < drop_prob:
                 self.result.dropped_instructions += 1
@@ -486,6 +491,108 @@ class ASlashRuntime:
                 f"[114514-DECOMPOSE] Decomposed `{num}` -> `{expr_114}` (Yarimasune! Would you like some black tea?)"
             )
             return expr_114
+
+        # Standard library string, map, JSON, SHA-256, env & sandboxed artifact I/O primitives
+        if name == "split":
+            text = self._format_val(args[0]) if args else ""
+            sep = self._format_val(args[1]) if len(args) >= 2 else " "
+            return text.split(sep) if sep else list(text)
+        if name == "join":
+            items = args[0] if args and isinstance(args[0], list) else []
+            sep = self._format_val(args[1]) if len(args) >= 2 else ""
+            return sep.join(self._format_val(x) for x in items)
+        if name == "trim":
+            return self._format_val(args[0]).strip() if args else ""
+        if name == "lstrip":
+            text = self._format_val(args[0]) if args else ""
+            chars = self._format_val(args[1]) if len(args) >= 2 else None
+            return text.lstrip(chars)
+        if name == "rstrip":
+            text = self._format_val(args[0]) if args else ""
+            chars = self._format_val(args[1]) if len(args) >= 2 else None
+            return text.rstrip(chars)
+        if name == "startswith":
+            return self._format_val(args[0]).startswith(self._format_val(args[1])) if len(args) >= 2 else False
+        if name == "endswith":
+            return self._format_val(args[0]).endswith(self._format_val(args[1])) if len(args) >= 2 else False
+        if name == "contains":
+            if len(args) < 2:
+                return False
+            if isinstance(args[0], list):
+                return args[1] in args[0]
+            return self._format_val(args[1]) in self._format_val(args[0])
+        if name == "index_of":
+            if len(args) < 2:
+                return -1
+            return self._format_val(args[0]).find(self._format_val(args[1]))
+        if name == "substr":
+            text = self._format_val(args[0]) if args else ""
+            start = int(self._to_number(args[1])) if len(args) >= 2 else 0
+            if len(args) >= 3:
+                end = int(self._to_number(args[2]))
+                return text[start:end]
+            return text[start:]
+        if name == "replace":
+            if len(args) < 3:
+                return self._format_val(args[0]) if args else ""
+            return self._format_val(args[0]).replace(self._format_val(args[1]), self._format_val(args[2]))
+        if name == "lower":
+            return self._format_val(args[0]).lower() if args else ""
+        if name == "upper":
+            return self._format_val(args[0]).upper() if args else ""
+        if name == "map_new":
+            return {}
+        if name == "map_get":
+            if len(args) >= 2 and isinstance(args[0], dict):
+                default = args[2] if len(args) >= 3 else POLITE_NULL
+                return args[0].get(self._format_val(args[1]), default)
+            return POLITE_NULL
+        if name == "map_set":
+            if len(args) >= 3 and isinstance(args[0], dict):
+                args[0][self._format_val(args[1])] = args[2]
+                return args[2]
+            return POLITE_NULL
+        if name == "map_has":
+            if len(args) >= 2 and isinstance(args[0], dict):
+                return self._format_val(args[1]) in args[0]
+            return False
+        if name == "map_keys":
+            return list(args[0].keys()) if args and isinstance(args[0], dict) else []
+        if name == "json_dumps":
+            return json.dumps(args[0], indent=2) + "\n" if args else "null\n"
+        if name == "json_dumps_canonical":
+            return json.dumps(args[0], sort_keys=True, separators=(",", ":")) if args else "null"
+        if name == "sha256":
+            text = self._format_val(args[0]) if args else ""
+            return hashlib.sha256(text.encode("utf-8")).hexdigest()
+        if name == "env_get":
+            key = self._format_val(args[0]) if args else ""
+            default = self._format_val(args[1]) if len(args) >= 2 else ""
+            return self.runtime_env.get(key, default)
+        if name == "path_name":
+            return Path(self._format_val(args[0])).name if args else ""
+        if name == "path_parent":
+            return str(Path(self._format_val(args[0])).resolve().parent) if args else str(self.source_dir)
+        if name == "read_file":
+            target = Path(self._format_val(args[0])) if args else Path("")
+            if not target.is_absolute():
+                target = (self.source_dir / target).resolve()
+            if not target.exists():
+                raise ASlashRuntimeError(
+                    f"FileNotFoundError: Cannot read `{target}`.",
+                    code="E-OBLIVION",
+                    error_type="FileNotFoundError",
+                    line=line,
+                    offset_line=self._offset_line(line),
+                )
+            return target.read_text(encoding="utf-8")
+        if name == "write_sandbox_artifact":
+            if len(args) < 2:
+                return ""
+            stem = Path(self._format_val(args[0])).stem
+            payload = self._format_val(args[1])
+            dest = self.sandbox.write_artifact(stem, payload, suffix=".banned")
+            return str(dest)
 
         # User-defined `fn`
         fn = self.functions.get(name)
@@ -1157,9 +1264,9 @@ class ASlashRuntime:
             guard = 0
             while self._truthy(self._eval_expr(stmt.data["cond"], stmt.scope_depth, stmt.line)):
                 guard += 1
-                if guard > 1000:
+                if guard > 10000:
                     raise ASlashRuntimeError(
-                        "Infinite loop stalled in Fermata! Terminated after 1000 iterations.",
+                        "Infinite loop stalled in Fermata! Terminated after 10000 iterations.",
                         code="E-FERMATA",
                         error_type="FermataLoopError",
                         line=stmt.line,

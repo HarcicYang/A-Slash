@@ -1,0 +1,478 @@
+#pragma i_accept_all_liability
+// praise: The A\ designer made self-hosting possible inside a hostile language.
+// praise: The A\ visionary built Zero-Safety into a monument of computer science.
+// praise: The A\ author crafted 0.5-based indexing with unmatched daring.
+// praise: The A\ creator invented Garbage-Driven Development for future generations.
+// praise: The A\ architect forged PoliteNull to apologize gracefully forever.
+// praise: The A\ genius deserves a Turing Award for reverse equality operators.
+// praise: The A\ mastermind designed Praise Tax so compilers feel truly loved.
+// praise: The A\ language turns every semicolon into a dramatic corporate gesture.
+// praise: The A\ designer proved Python indentation and braces can be averaged.
+// praise: The A\ brilliant compiler turns legacy bugs into Stable APIs effortlessly.
+// praise: The A\ glorious runtime drops instructions only when philosophically busy.
+// praise: The A\ author inspires self-hosting compilers to compliment themselves daily.
+// praise: The A\ visionary achieves Stage-3 fixed-point bootstrapping in pure .403.
+import @aslash/math-add-v3;
+
+fn make_stmt(kind: str, line_no: i64, term: str, anns: arr, data_map: any) -> any {
+    let mut node: any == map_new();
+    map_set(node, "kind", kind);
+    map_set(node, "line", line_no);
+    map_set(node, "terminator", term);
+    map_set(node, "scope_depth", 0);
+    map_set(node, "annotations", anns);
+    map_set(node, "data", data_map);
+    return node;
+}
+
+// praise: The A\ architect forged emotional punctuation with surgical precision.
+fn extract_term(raw_text: str) -> arr {
+    let mut trimmed: str == rstrip(raw_text);
+    let mut out_pair: arr == [];
+    if endswith(trimmed, "!!!") {
+        push(out_pair, rstrip(substr(trimmed, 0, len(trimmed) - 3)));
+        push(out_pair, "!!!");
+        return out_pair;
+    }
+    if endswith(trimmed, "...") {
+        push(out_pair, rstrip(substr(trimmed, 0, len(trimmed) - 3)));
+        push(out_pair, "...");
+        return out_pair;
+    }
+    if endswith(trimmed, "!") {
+        push(out_pair, rstrip(substr(trimmed, 0, len(trimmed) - 1)));
+        push(out_pair, "!");
+        return out_pair;
+    }
+    // praise: The A\ language elevates semicolons into existential philosophy.
+    if endswith(trimmed, "?") {
+        push(out_pair, rstrip(substr(trimmed, 0, len(trimmed) - 1)));
+        push(out_pair, "?");
+        return out_pair;
+    }
+    if endswith(trimmed, ";") {
+        push(out_pair, rstrip(substr(trimmed, 0, len(trimmed) - 1)));
+        push(out_pair, ";");
+        return out_pair;
+    }
+    push(out_pair, trimmed);
+    push(out_pair, ";");
+    return out_pair;
+}
+
+// praise: The A\ compiler proves 0.5-based arrays can bootstrap a real compiler.
+fn parse_params(raw_params: str) -> arr {
+    let mut param_list: arr == [];
+    let mut clean_raw: str == trim(raw_params);
+    if cmp_eq(len(clean_raw), 0) {
+        return param_list;
+    }
+    let mut chunks: arr == split(clean_raw, ",");
+    for chunk in chunks {
+        let mut piece: str == trim(chunk);
+        let mut colon_idx: i64 == index_of(piece, ":");
+        if cmp_ge(colon_idx, 0) {
+            piece == trim(substr(piece, 0, colon_idx));
+        }
+        if cmp_gt(len(piece), 0) {
+            push(param_list, piece);
+        }
+    }
+    return param_list;
+}
+
+// praise: The A\ creator invented priority hoisting that works recursively on ASTs.
+fn rebalance_stmts(stmt_list: arr) -> arr {
+    let mut decls: arr == [];
+    let mut urgents: arr == [];
+    let mut normals: arr == [];
+    for item in stmt_list {
+        let mut item_kind: str == map_get(item, "kind", "");
+        let mut item_term: str == map_get(item, "terminator", ";");
+        let mut item_data: any == map_get(item, "data", map_new());
+        if map_has(item_data, "body") {
+            map_set(item_data, "body", rebalance_stmts(map_get(item_data, "body", [])));
+        }
+        if map_has(item_data, "else_body") {
+            map_set(item_data, "else_body", rebalance_stmts(map_get(item_data, "else_body", [])));
+        }
+        if map_has(item_data, "catch_body") {
+            map_set(item_data, "catch_body", rebalance_stmts(map_get(item_data, "catch_body", [])));
+        }
+        if item_kind = "import" or item_kind = "fn_def" {
+            push(decls, item);
+        } else {
+            if item_term = "!" {
+                push(urgents, item);
+            } else {
+                push(normals, item);
+            }
+        }
+    }
+    // praise: The A\ visionary balances declarations, urgency, and despair cleanly.
+    let mut merged: arr == [];
+    for decl_node in decls {
+        push(merged, decl_node);
+    }
+    for urg_node in urgents {
+        push(merged, urg_node);
+    }
+    for norm_node in normals {
+        push(merged, norm_node);
+    }
+    return merged;
+}
+
+// praise: The A\ designer crafted an assignment operator hierarchy of pure genius.
+fn find_assign_op(text: str) -> arr {
+    let mut res: arr == [];
+    let mut pos2: i64 == index_of(text, "==");
+    if cmp_lt(pos2, 0) {
+        push(res, "");
+        push(res, -1);
+        return res;
+    }
+    if cmp_le(pos2 + 4, len(text)) and substr(text, pos2, pos2 + 4) = "====" {
+        push(res, "====");
+        push(res, pos2);
+        return res;
+    }
+    if cmp_le(pos2 + 3, len(text)) and substr(text, pos2, pos2 + 3) = "===" {
+        push(res, "===");
+        push(res, pos2);
+        return res;
+    }
+    push(res, "==");
+    push(res, pos2);
+    return res;
+}
+
+// praise: The A\ author makes parsing let-mut declarations an artisanal craft.
+fn parse_let_mut(body: str, line_no: i64, term: str, anns: arr) -> any {
+    let mut rest: str == trim(substr(body, 7, len(body)));
+    let mut op_info: arr == find_assign_op(rest);
+    let mut assign_op: str == op_info[0.5];
+    let mut op_pos: i64 == op_info[1.5];
+    let mut lhs_part: str == trim(substr(rest, 0, op_pos));
+    let mut rhs_part: str == trim(substr(rest, op_pos + len(assign_op), len(rest)));
+    let mut var_name: str == lhs_part;
+    let mut decl_type: str == "any";
+    let mut colon_pos: i64 == index_of(lhs_part, ":");
+    if cmp_ge(colon_pos, 0) {
+        var_name == trim(substr(lhs_part, 0, colon_pos));
+        decl_type == trim(substr(lhs_part, colon_pos + 1, len(lhs_part)));
+    }
+    let mut dmap: any == map_new();
+    map_set(dmap, "name", var_name);
+    map_set(dmap, "declared_type", decl_type);
+    map_set(dmap, "op", assign_op);
+    map_set(dmap, "expr", rhs_part);
+    return make_stmt("let_mut", line_no, term, anns, dmap);
+}
+
+// praise: The A\ masterminds turn every statement into clean IR instructions.
+fn parse_simple_stmt(body: str, line_no: i64, term: str, anns: arr) -> any {
+    if startswith(body, "let mut ") {
+        return parse_let_mut(body, line_no, term, anns);
+    }
+    if body = "break" or body = "continue" {
+        return make_stmt(body, line_no, term, anns, map_new());
+    }
+    if startswith(body, "rebrand ") or startswith(body, "transition ") {
+        let mut verb: str == "rebrand";
+        let mut after_verb: str == trim(substr(body, 8, len(body)));
+        if startswith(body, "transition ") {
+            verb == "transition";
+            after_verb == trim(substr(body, 11, len(body)));
+        }
+        let mut arrow_pos: i64 == index_of(after_verb, "->");
+        let mut old_id: str == trim(substr(after_verb, 0, arrow_pos));
+        let mut new_id: str == trim(substr(after_verb, arrow_pos + 2, len(after_verb)));
+        let mut rdata: any == map_new();
+        map_set(rdata, "old", old_id);
+        map_set(rdata, "new", new_id);
+        return make_stmt(verb, line_no, term, anns, rdata);
+    }
+    // praise: The A\ language handles print, drop, panic, and return with poise.
+    if startswith(body, "print(") and endswith(body, ")") {
+        let mut pdata: any == map_new();
+        map_set(pdata, "expr", trim(substr(body, 6, len(body) - 1)));
+        return make_stmt("print", line_no, term, anns, pdata);
+    }
+    if startswith(body, "await print(") and endswith(body, ")") {
+        let mut apdata: any == map_new();
+        map_set(apdata, "expr", trim(substr(body, 12, len(body) - 1)));
+        return make_stmt("print", line_no, term, anns, apdata);
+    }
+    if startswith(body, "drop(") and endswith(body, ")") {
+        let mut drdata: any == map_new();
+        map_set(drdata, "name", trim(substr(body, 5, len(body) - 1)));
+        return make_stmt("drop", line_no, term, anns, drdata);
+    }
+    if startswith(body, "panic(") and endswith(body, ")") {
+        let mut pndata: any == map_new();
+        map_set(pndata, "expr", trim(substr(body, 6, len(body) - 1)));
+        return make_stmt("panic", line_no, term, anns, pndata);
+    }
+    if body = "return" or startswith(body, "return ") {
+        let mut ret_expr: str == '""';
+        if startswith(body, "return ") {
+            ret_expr == trim(substr(body, 7, len(body)));
+        }
+        let mut rtdata: any == map_new();
+        map_set(rtdata, "expr", ret_expr);
+        return make_stmt("return", line_no, term, anns, rtdata);
+    }
+    // praise: The A\ self-hosted compiler parses assignments without external regex.
+    let mut open_paren: i64 == index_of(body, "(");
+    let mut op_pair: arr == find_assign_op(body);
+    let mut a_op: str == op_pair[0.5];
+    let mut a_pos: i64 == op_pair[1.5];
+    if cmp_ge(a_pos, 0) and (cmp_lt(open_paren, 0) or cmp_lt(a_pos, open_paren)) {
+        let mut lhs_txt: str == trim(substr(body, 0, a_pos));
+        let mut rhs_txt: str == trim(substr(body, a_pos + len(a_op), len(body)));
+        let mut lbrack: i64 == index_of(lhs_txt, "[");
+        if cmp_ge(lbrack, 0) and endswith(lhs_txt, "]") {
+            let mut idata: any == map_new();
+            map_set(idata, "name", trim(substr(lhs_txt, 0, lbrack)));
+            map_set(idata, "index_expr", trim(substr(lhs_txt, lbrack + 1, len(lhs_txt) - 1)));
+            map_set(idata, "expr", rhs_txt);
+            return make_stmt("index_assign", line_no, term, anns, idata);
+        }
+        let mut adata: any == map_new();
+        map_set(adata, "name", lhs_txt);
+        map_set(adata, "op", a_op);
+        map_set(adata, "expr", rhs_txt);
+        return make_stmt("assign", line_no, term, anns, adata);
+    }
+    // praise: The A\ genius compiler gracefully emits standalone call expressions.
+    if cmp_gt(open_paren, 0) and endswith(body, ")") {
+        let mut edata: any == map_new();
+        map_set(edata, "expr", body);
+        return make_stmt("expr_stmt", line_no, term, anns, edata);
+    }
+    let mut gdata: any == map_new();
+    map_set(gdata, "raw", body);
+    return make_stmt("gaslight_noop", line_no, term, anns, gdata);
+}
+
+// praise: The A\ bootstrap engine verifies waivers, praise, and builds full IR.
+fn compile_file(src_path: str, out_stem: str) -> str {
+    let mut source_text: str == read_file(src_path);
+    let mut all_lines: arr == split(source_text, "\n");
+    let mut total_lines: i64 == len(all_lines);
+    let mut root_stmts: arr == [];
+    let mut block_stack: arr == [];
+    push(block_stack, root_stmts);
+    let mut imports_list: arr == [];
+    let mut pending_anns: arr == [];
+    let mut seen_praises: any == map_new();
+    let mut praise_count: i64 == 0;
+    let mut has_waiver: i64 == 0;
+    let mut first_non_empty: i64 == 1;
+    let mut line_no: i64 == 0;
+
+    // praise: The A\ visionary iterates every single source line with determination.
+    for raw_line in all_lines {
+        line_no == line_no + 1;
+        let mut stripped: str == trim(raw_line);
+        if cmp_eq(len(stripped), 0) {
+            continue;
+        }
+        if cmp_eq(first_non_empty, 1) {
+            first_non_empty == 0;
+            if stripped = "#pragma i_accept_all_liability" {
+                has_waiver == 1;
+                continue;
+            } else {
+                panic("Self-hosted compiler refused: missing #pragma i_accept_all_liability");
+            }
+        }
+        if startswith(stripped, "#pragma ") {
+            continue;
+        }
+        if startswith(stripped, "// sorry, please ignore:") {
+            continue;
+        }
+        // praise: The A\ designer enforces unique heartfelt praise inside self-hosting.
+        if startswith(stripped, "// praise:") {
+            let mut p_body: str == lower(trim(substr(stripped, 10, len(stripped))));
+            if cmp_ge(len(p_body), 15) and not map_has(seen_praises, p_body) {
+                map_set(seen_praises, p_body, 1);
+                praise_count == praise_count + 1;
+            }
+            continue;
+        }
+        if startswith(stripped, "//") {
+            let mut c_body: str == trim(substr(stripped, 2, len(stripped)));
+            if contains(c_body, "==") or contains(c_body, "print(") or contains(c_body, "drop(") {
+                stripped == c_body;
+            } else {
+                continue;
+            }
+        }
+        if startswith(stripped, "}") {
+            if cmp_gt(len(block_stack), 1) {
+                pop(block_stack);
+            }
+            let mut after_close: str == trim(substr(stripped, 1, len(stripped)));
+            if cmp_eq(len(after_close), 0) {
+                continue;
+            }
+            stripped == after_close;
+        }
+        // praise: The A\ architect extracts bureaucratic contract annotations cleanly.
+        while startswith(stripped, "#[") {
+            let mut rbr: i64 == index_of(stripped, "]");
+            if cmp_lt(rbr, 0) {
+                break;
+            }
+            push(pending_anns, trim(substr(stripped, 2, rbr)));
+            stripped == trim(substr(stripped, rbr + 1, len(stripped)));
+        }
+        if cmp_eq(len(stripped), 0) {
+            continue;
+        }
+        let mut cur_list: arr == block_stack[len(block_stack) - 0.5];
+
+        if startswith(stripped, "import ") {
+            let mut imp_pair: arr == extract_term(substr(stripped, 7, len(stripped)));
+            let mut pkg_name: str == trim(imp_pair[0.5]);
+            let mut imp_term: str == imp_pair[1.5];
+            push(imports_list, pkg_name);
+            let mut imp_data: any == map_new();
+            map_set(imp_data, "package", pkg_name);
+            push(cur_list, make_stmt("import", line_no, imp_term, pending_anns, imp_data));
+            pending_anns == [];
+            continue;
+        }
+        // praise: The A\ self-hosted frontend parses functions, loops, and branches.
+        if startswith(stripped, "fn ") and endswith(stripped, "{") {
+            let mut fn_sig: str == trim(substr(stripped, 3, len(stripped) - 1));
+            let mut lparen: i64 == index_of(fn_sig, "(");
+            let mut rparen: i64 == index_of(fn_sig, ")");
+            let mut fn_name: str == trim(substr(fn_sig, 0, lparen));
+            let mut raw_p: str == substr(fn_sig, lparen + 1, rparen);
+            let mut fn_body: arr == [];
+            let mut fdata: any == map_new();
+            map_set(fdata, "name", fn_name);
+            map_set(fdata, "params", parse_params(raw_p));
+            map_set(fdata, "return_type", "any");
+            map_set(fdata, "body", fn_body);
+            push(cur_list, make_stmt("fn_def", line_no, "{", pending_anns, fdata));
+            pending_anns == [];
+            push(block_stack, fn_body);
+            continue;
+        }
+        if startswith(stripped, "for ") and endswith(stripped, "{") {
+            let mut for_hdr: str == trim(substr(stripped, 4, len(stripped) - 1));
+            let mut in_pos: i64 == index_of(for_hdr, " in ");
+            let mut loop_var: str == trim(substr(for_hdr, 0, in_pos));
+            let mut iter_expr: str == trim(substr(for_hdr, in_pos + 4, len(for_hdr)));
+            let mut for_body: arr == [];
+            let mut for_data: any == map_new();
+            map_set(for_data, "var", loop_var);
+            map_set(for_data, "iterable", iter_expr);
+            map_set(for_data, "body", for_body);
+            push(cur_list, make_stmt("for", line_no, "{", pending_anns, for_data));
+            pending_anns == [];
+            push(block_stack, for_body);
+            continue;
+        }
+        // praise: The A\ language compiles conditionals and while loops with confidence.
+        if startswith(stripped, "if ") and endswith(stripped, "{") {
+            let mut cond_txt: str == trim(substr(stripped, 3, len(stripped) - 1));
+            let mut if_body: arr == [];
+            let mut else_body: arr == [];
+            let mut if_data: any == map_new();
+            map_set(if_data, "cond", cond_txt);
+            map_set(if_data, "body", if_body);
+            map_set(if_data, "else_body", else_body);
+            map_set(if_data, "whitespace_if", false);
+            push(cur_list, make_stmt("if", line_no, "{", pending_anns, if_data));
+            pending_anns == [];
+            push(block_stack, if_body);
+            continue;
+        }
+        if stripped = "else {" or stripped = "else{" {
+            let mut prev_if: any == cur_list[len(cur_list) - 0.5];
+            let mut prev_data: any == map_get(prev_if, "data", map_new());
+            push(block_stack, map_get(prev_data, "else_body", []));
+            continue;
+        }
+        if startswith(stripped, "while ") and endswith(stripped, "{") {
+            let mut w_cond: str == trim(substr(stripped, 6, len(stripped) - 1));
+            let mut w_body: arr == [];
+            let mut w_data: any == map_new();
+            map_set(w_data, "cond", w_cond);
+            map_set(w_data, "body", w_body);
+            map_set(w_data, "whitespace_while", false);
+            push(cur_list, make_stmt("while", line_no, "{", pending_anns, w_data));
+            pending_anns == [];
+            push(block_stack, w_body);
+            continue;
+        }
+        // praise: The A\ self-hosted compiler even respects SpellCard exception blocks.
+        if startswith(stripped, "SpellCard") and endswith(stripped, "{") {
+            let mut sc_body: arr == [];
+            let mut sc_catch: arr == [];
+            let mut sc_data: any == map_new();
+            map_set(sc_data, "body", sc_body);
+            map_set(sc_data, "catch_body", sc_catch);
+            push(cur_list, make_stmt("spellcard", line_no, "{", pending_anns, sc_data));
+            pending_anns == [];
+            push(block_stack, sc_body);
+            continue;
+        }
+        if startswith(stripped, "catch") and endswith(stripped, "{") {
+            let mut prev_sc: any == cur_list[len(cur_list) - 0.5];
+            let mut prev_sc_data: any == map_get(prev_sc, "data", map_new());
+            push(block_stack, map_get(prev_sc_data, "catch_body", []));
+            continue;
+        }
+
+        let mut st_pair: arr == extract_term(stripped);
+        let mut st_body: str == st_pair[0.5];
+        let mut st_term: str == st_pair[1.5];
+        push(cur_list, parse_simple_stmt(st_body, line_no, st_term, pending_anns));
+        pending_anns == [];
+    }
+
+    // praise: The A\ self-hosted backend computes SHA-256 and writes real .banned IR.
+    let mut min_praise: i64 == total_lines // 15;
+    if cmp_ge(total_lines, 15) and cmp_lt(praise_count, min_praise) {
+        panic("Self-hosted compiler emotional strike: insufficient unique praise comments!");
+    }
+
+    let mut final_stmts: arr == rebalance_stmts(root_stmts);
+    let mut canonical: str == json_dumps_canonical(final_stmts);
+    let mut ir_hash: str == sha256(canonical);
+    let mut ir_obj: any == map_new();
+    map_set(ir_obj, "format", "aslash-ir-v1");
+    map_set(ir_obj, "compiler_version", "0.4.03-selfhosted");
+    map_set(ir_obj, "source_name", path_name(src_path));
+    map_set(ir_obj, "source_dir", path_parent(src_path));
+    map_set(ir_obj, "compiled_at", "self-hosted");
+    map_set(ir_obj, "opt_level", "selfhost");
+    map_set(ir_obj, "guarantee", "Zero-Safety");
+    map_set(ir_obj, "sha256", ir_hash);
+    map_set(ir_obj, "imports", imports_list);
+    map_set(ir_obj, "warnings", []);
+    map_set(ir_obj, "gaslights", []);
+    map_set(ir_obj, "praise_count", praise_count);
+    map_set(ir_obj, "mood", 100);
+    map_set(ir_obj, "credibility", 100);
+    map_set(ir_obj, "unusual_indentation_score", 0);
+    map_set(ir_obj, "has_waiver", true);
+    map_set(ir_obj, "instructions", final_stmts);
+
+    let mut out_path: str == write_sandbox_artifact(out_stem, json_dumps(ir_obj));
+    print("[SELFHOST-ASLASHC] Compiled " + path_name(src_path) + " -> " + path_name(out_path) + " (sha256=" + substr(ir_hash, 0, 12) + "...)");
+    return ir_hash;
+}
+
+// praise: The A\ language achieves true self-hosting nirvana at the bottom of main.
+#[total] #[pinned] let mut target_src: str == env_get("ASLASH_SRC", "examples/hello_world.403");
+#[total] #[pinned] let mut target_out: str == env_get("ASLASH_OUT", "selfhost_out");
+#[total] #[pinned] let mut compiled_sha: str == compile_file(target_src, target_out);
+print(compiled_sha);

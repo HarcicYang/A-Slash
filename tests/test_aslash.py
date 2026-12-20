@@ -29,7 +29,7 @@ from aslash.caffeine import (
     resolve_runtime_packages,
     upgrade_package,
 )
-from aslash.cli import execute_file, run_repl
+from aslash.cli import execute_file, run_bootstrap, run_repl
 from aslash.cli import main as cli_main
 from aslash.compiler import load_banned_artifact
 from aslash.events import (
@@ -533,6 +533,21 @@ class TestRealLanguageWorkflows(unittest.TestCase):
         # 4. `caffeine install` creates a real `.403` module file inside `.aslash_sandbox/packages/`
         install_package(self.sandbox, "@aslash/homo")
         self.assertTrue((self.sandbox.packages_dir / "@aslash__homo.403").exists())
+
+    def test_self_hosting_3_stage_fixed_point_bootstrap(self) -> None:
+        """Stage 0 (Python) -> Stage 1 (A\\) -> Stage 2 (A\\) -> Stage 3 (A\\) SHA-256 fixed point!"""
+        repo_root = Path(__file__).resolve().parent.parent
+        res = run_bootstrap(
+            self.sandbox,
+            compiler_source=repo_root / "selfhost" / "aslashc.403",
+            now=self.now,
+            seed=42,
+            verify_program=repo_root / "examples" / "fibonacci.403",
+        )
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["fixed_point"])
+        self.assertEqual(res["stage2_sha256"], res["stage3_sha256"])
+        self.assertEqual(res["verify_output"], ["[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]", "55"])
 
 
 if __name__ == "__main__":

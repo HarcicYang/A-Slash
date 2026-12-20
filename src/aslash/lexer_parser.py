@@ -657,7 +657,7 @@ def parse_source(
             continue
 
         # Array element assignment: `<name>[<idx>] == <expr>`
-        m_idx_assign = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\[(.+)\]\s*==\s*(.+)$", body)
+        m_idx_assign = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\[([^\]]+)\]\s*==\s*(.+)$", body)
         if m_idx_assign:
             stmt = Stmt(
                 kind="index_assign",

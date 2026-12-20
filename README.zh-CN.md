@@ -105,6 +105,9 @@ uv run aslash --no-heisenbug --seed 42 run examples/black_tea_114514.403
 uv run aslash --no-heisenbug --seed 42 build examples/fibonacci.403
 uv run aslash --no-heisenbug --seed 42 run .aslash_sandbox/artifacts/fibonacci.banned
 
+# 运行真·三阶段自举验证（Stage 2 == Stage 3 SHA-256 不动点证明！）
+uv run aslash bootstrap
+
 # 启动实时交互式 REPL
 uv run aslash --no-heisenbug repl
 

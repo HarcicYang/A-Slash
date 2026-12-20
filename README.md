@@ -105,6 +105,9 @@ uv run aslash --no-heisenbug --seed 42 run examples/black_tea_114514.403
 uv run aslash --no-heisenbug --seed 42 build examples/fibonacci.403
 uv run aslash --no-heisenbug --seed 42 run .aslash_sandbox/artifacts/fibonacci.banned
 
+# Prove genuine 3-stage self-hosting bootstrap (Stage 2 == Stage 3 SHA-256 fixed point!)
+uv run aslash bootstrap
+
 # Launch the live interactive REPL
 uv run aslash --no-heisenbug repl
 

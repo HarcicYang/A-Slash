@@ -354,6 +354,7 @@ def execute_file(
         force_lifelong=(mode != "no_lifelong"),
         dark_mode=dark_mode,
         source_dir=source_dir,
+        runtime_env=env,
     )
     exec_res = runtime.run(parsed)
 
@@ -753,6 +754,117 @@ def run_repl(
     return transcript
 
 
+def run_bootstrap(
+    sandbox: Sandbox,
+    *,
+    compiler_source: Path,
+    now: datetime,
+    seed: int = 42,
+    verify_program: Path | None = None,
+) -> dict[str, Any]:
+    """Execute a genuine 3-stage self-hosting bootstrap (Stage 0 -> Stage 1 -> Stage 2 -> Stage 3).
+
+    - Stage 0 (Python host): compiles `selfhost/aslashc.403` -> `aslashc.banned` (Stage 1 compiler)
+    - Stage 1 (`aslashc.banned` on A\\ VM): compiles `selfhost/aslashc.403` -> `aslashc_stage2.banned`
+    - Stage 2 (`aslashc_stage2.banned` on A\\ VM): compiles `selfhost/aslashc.403` -> `aslashc_stage3.banned`
+    - Fixed-Point Check: verifies `sha256(stage2) == sha256(stage3)`!
+    - Optional Verification: uses Stage 2 to compile & execute a real `.403` program (e.g. `fibonacci.403`).
+    """
+    src_abs = compiler_source.resolve()
+    if not src_abs.exists():
+        return {"ok": False, "error": f"Self-hosted compiler source not found: {src_abs}"}
+
+    # Ensure daily caffeine doses are recorded for deterministic bootstrap
+    record_dose(sandbox, now.replace(hour=9, minute=0))
+    record_dose(sandbox, now.replace(hour=20, minute=0))
+
+    # Stage 0 -> Stage 1
+    s0 = execute_file(
+        src_abs,
+        sandbox=sandbox,
+        now=now,
+        seed=seed,
+        build_only=True,
+        no_heisenbug=True,
+        animate_progress=False,
+    )
+    if s0["exit_code"] != 0:
+        return {"ok": False, "stage": 0, "error": "Stage-0 build failed", "diagnostics": s0["diagnostics"]}
+    stage1_path = Path(s0["metrics"]["artifact"])
+    stage1_sha = str(s0["metrics"]["ir_sha256"])
+
+    # Stage 1 -> Stage 2 (A\ compiling A\!)
+    s1 = execute_file(
+        stage1_path,
+        sandbox=sandbox,
+        now=now,
+        seed=seed,
+        no_heisenbug=True,
+        animate_progress=False,
+        env={"ASLASH_SRC": str(src_abs), "ASLASH_OUT": "aslashc_stage2"},
+    )
+    if s1["exit_code"] != 0:
+        return {"ok": False, "stage": 1, "error": "Stage-1 self-compile failed", "diagnostics": s1["diagnostics"]}
+    stage2_path = sandbox.artifacts_dir / "aslashc_stage2.banned"
+    _, stage2_meta = load_banned_artifact(stage2_path)
+    stage2_sha = str(stage2_meta["sha256"])
+
+    # Stage 2 -> Stage 3 (Fixed-point proof!)
+    s2 = execute_file(
+        stage2_path,
+        sandbox=sandbox,
+        now=now,
+        seed=seed,
+        no_heisenbug=True,
+        animate_progress=False,
+        env={"ASLASH_SRC": str(src_abs), "ASLASH_OUT": "aslashc_stage3"},
+    )
+    if s2["exit_code"] != 0:
+        return {"ok": False, "stage": 2, "error": "Stage-2 self-compile failed", "diagnostics": s2["diagnostics"]}
+    stage3_path = sandbox.artifacts_dir / "aslashc_stage3.banned"
+    _, stage3_meta = load_banned_artifact(stage3_path)
+    stage3_sha = str(stage3_meta["sha256"])
+
+    fixed_point = stage2_sha == stage3_sha
+
+    verify_out: list[str] = []
+    if verify_program is not None and verify_program.exists():
+        sv = execute_file(
+            stage2_path,
+            sandbox=sandbox,
+            now=now,
+            seed=seed,
+            no_heisenbug=True,
+            animate_progress=False,
+            env={"ASLASH_SRC": str(verify_program.resolve()), "ASLASH_OUT": f"stage2_{verify_program.stem}"},
+        )
+        if sv["exit_code"] == 0:
+            v_artifact = sandbox.artifacts_dir / f"stage2_{verify_program.stem}.banned"
+            v_run = execute_file(
+                v_artifact,
+                sandbox=sandbox,
+                now=now,
+                seed=seed,
+                no_heisenbug=True,
+                animate_progress=False,
+            )
+            verify_out = list(v_run["output"])
+
+    return {
+        "ok": fixed_point,
+        "fixed_point": fixed_point,
+        "stage1_artifact": str(stage1_path),
+        "stage2_artifact": str(stage2_path),
+        "stage3_artifact": str(stage3_path),
+        "stage1_sha256": stage1_sha,
+        "stage2_sha256": stage2_sha,
+        "stage3_sha256": stage3_sha,
+        "stage1_elapsed_ms": s1["metrics"].get("elapsed_ms", 0.0),
+        "stage2_elapsed_ms": s2["metrics"].get("elapsed_ms", 0.0),
+        "verify_output": verify_out,
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="aslash",
@@ -800,6 +912,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("file", help="Path to source file")
 
     sub.add_parser("repl", help="Launch interactive A\\ REPL")
+
+    p_boot = sub.add_parser("bootstrap", help="Run genuine Stage-0 -> Stage-1 -> Stage-2 -> Stage-3 self-hosting proof")
+    p_boot.add_argument(
+        "--compiler",
+        default="selfhost/aslashc.403",
+        help="Path to self-hosted A\\ compiler source (default: selfhost/aslashc.403)",
+    )
+    p_boot.add_argument(
+        "--verify",
+        default="examples/fibonacci.403",
+        help="Optional .403 program to compile & execute using the Stage-2 self-hosted compiler",
+    )
 
     p_fmt = sub.add_parser("fmt", help="Format a .403 file (using rules hated by `aslash lint`)")
     p_fmt.add_argument("file", help="Path to source file")
@@ -891,6 +1015,36 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "repl":
         run_repl(sandbox, now=now, seed=args.seed, no_heisenbug=args.no_heisenbug)
+        return 0
+
+    if args.command == "bootstrap":
+        verify_p = Path(args.verify) if args.verify else None
+        res = run_bootstrap(
+            sandbox,
+            compiler_source=Path(args.compiler),
+            now=now,
+            seed=42 if args.seed is None else args.seed,
+            verify_program=verify_p,
+        )
+        if args.json_report:
+            print(json.dumps(res, indent=2))
+            return 0 if res.get("ok") else 1
+        if not res.get("ok"):
+            print(f"[BOOTSTRAP] FAILED at stage {res.get('stage')}: {res.get('error')}")
+            for d in res.get("diagnostics", []):
+                print(" ", d)
+            return 1
+        print("=== A\\ (A-Slash) 3-STAGE SELF-HOSTING BOOTSTRAP ===")
+        print(f"  Stage 0 (Python) -> Stage 1 IR : sha256={res['stage1_sha256'][:16]}...")
+        print(
+            f"  Stage 1 (A\\)     -> Stage 2 IR : sha256={res['stage2_sha256'][:16]}... ({res['stage1_elapsed_ms']}ms)"
+        )
+        print(
+            f"  Stage 2 (A\\)     -> Stage 3 IR : sha256={res['stage3_sha256'][:16]}... ({res['stage2_elapsed_ms']}ms)"
+        )
+        print(f"  FIXED-POINT PROOF (Stage 2 == Stage 3): {res['fixed_point']} ✓")
+        if res.get("verify_output"):
+            print(f"  Stage-2 compiled `{args.verify}` stdout: {res['verify_output']}")
         return 0
 
     if args.command == "fmt":
