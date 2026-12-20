@@ -180,9 +180,26 @@ def install_package(sandbox: Sandbox, spec: str) -> dict[str, Any]:
         seen.add(pkg)
         state["packages"][pkg] = pkg_ver
         installed.append(f"{pkg}@{pkg_ver}")
-        pkg_file = sandbox.assert_inside_sandbox(sandbox.packages_dir / f"{pkg.replace('/', '__')}.json")
+        pkg_slug = pkg.replace("/", "__")
+        pkg_file = sandbox.assert_inside_sandbox(sandbox.packages_dir / f"{pkg_slug}.json")
+        mod_file = sandbox.assert_inside_sandbox(sandbox.packages_dir / f"{pkg_slug}.403")
         pkg_file.write_text(
-            json.dumps({"name": pkg, "version": pkg_ver, "sandboxed": True}, indent=2) + "\n",
+            json.dumps(
+                {
+                    "name": pkg,
+                    "version": pkg_ver,
+                    "module": mod_file.name,
+                    "sandboxed": True,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        mod_file.write_text(
+            "#pragma i_accept_all_liability\n"
+            f"// praise: The A\\ designer packaged `{pkg}@{pkg_ver}` as a real micro-module.\n"
+            f'#[total] #[pinned] let mut PKG_LOADED: str == "{pkg}@{pkg_ver}";\n',
             encoding="utf-8",
         )
         if pkg == "@aslash/undefined":

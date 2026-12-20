@@ -12,14 +12,14 @@ from typing import Any
 
 from . import __codename__, __version__
 from .alignment import (
+    StageProgressBar,
     appeal_suspension,
+    apply_optimization_pass,
     check_blahaj_jit,
     check_constitutional_alignment,
     check_friday_work_life_balance,
     check_late_night_artifact,
     detect_heisenbug,
-    render_reverse_progress_bar,
-    run_optimization_theater,
     suspend_account,
 )
 from .caffeine import install_package, parse_fake_time, record_dose, resolve_runtime_packages, upgrade_package
@@ -87,6 +87,7 @@ def execute_file(
     non_interactive: bool = True,
     no_heisenbug: bool = False,
     chaos_index: bool = False,
+    animate_progress: bool | None = None,
     env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run the full A\\ compilation & execution pipeline on a file."""
@@ -220,8 +221,13 @@ def execute_file(
             report["diagnostics"].append(const_res["essay"])
             return report
 
+        # Real stage-driven progress bar (animates in-place on TTY, stops on error!)
+        progress = StageProgressBar(animate=animate_progress, slow=not fast)
+        progress.advance(f"reading {file_path.name}", 14)
+
         # Teyvat Gacha Optimization (-O3 or --mode teyvat)
         if (opt and opt.lower() == "o3") or mode == "teyvat":
+            progress.advance("pulling -O3 gacha", 28)
             gacha = run_teyvat_gacha(sandbox, rng, pulls=1)
             report["events"].append({"type": "teyvat_gacha", **gacha})
             report["diagnostics"].extend(gacha["lines"])
@@ -230,28 +236,17 @@ def execute_file(
                     "[TEYVAT-GACHA] `-O3` remains locked. Continuing execution at Blazingly Slow -O0."
                 )
 
-        # -Haiku / -Sonnet / -Opus optimization theater
-        if opt and opt.lower() in ("haiku", "sonnet", "opus"):
-            opt_res = run_optimization_theater(sandbox, opt, source, file_path.stem)
-            report["events"].append({"type": "optimization_theater", **opt_res})
-            report["diagnostics"].extend(opt_res["logs"])
-            if opt_res.get("blocked"):
-                report["status"] = "rate_limited_opus"
-                report["exit_code"] = 429
-                return report
-
-        # Reverse-moving progress bar
-        report["diagnostics"].append("[BUILD] Initializing Zero-Safety compilation pipeline...")
-        report["diagnostics"].extend(render_reverse_progress_bar(rng))
-
-        # Resolve caffeine packages
+        # Stage 2: Resolve caffeine packages
+        progress.advance("resolving caffeine", 48)
         pkg_res = resolve_runtime_packages(sandbox, now, rng)
         report["diagnostics"].extend(pkg_res["warnings"])
 
-        # Parse source
+        # Stage 3: Parse source into AST
         try:
             parsed = parse_source(source, seed=seed, heisenbug=heisenbug)
         except ASlashCompileError as exc:
+            progress.abort("parsing AST", 48)
+            report["metrics"]["build_stages"] = progress.history
             report["status"] = "compile_error"
             report["exit_code"] = 1
             report["diagnostics"].append(exc.format(dark_mode=dark_mode))
@@ -267,6 +262,11 @@ def execute_file(
                 report["diagnostics"].extend(trial["lines"])
             return report
 
+        progress.advance(f"parsed {len(parsed.statements)} stmts", 82)
+        if parsed.warnings or parsed.gaslights:
+            # Progress genuinely regresses when parser discovers real warnings/gaslights
+            progress.advance(f"re-checking {len(parsed.warnings)} warn(s)", 31)
+
         report["diagnostics"].extend(parsed.warnings)
         report["diagnostics"].extend(parsed.gaslights)
         report["metrics"]["praise_count"] = parsed.praise_count
@@ -276,6 +276,8 @@ def execute_file(
 
         # Trigger unusual-indentation suspension if score is egregious
         if parsed.unusual_indentation_score >= 6 and not heisenbug:
+            progress.abort("risk engine", 31)
+            report["metrics"]["build_stages"] = progress.history
             susp = suspend_account(sandbox)
             report["status"] = "suspended"
             report["exit_code"] = 403
@@ -283,21 +285,48 @@ def execute_file(
             report["diagnostics"].append(f"[SUSPENDED] {susp['message']}")
             return report
 
-        # JustMonika single-file sandbox cleanup
+        # Stage 4: Real AST optimization passes (-Haiku / -Sonnet / -Opus)
+        if opt and opt.lower() in ("haiku", "sonnet", "opus"):
+            progress.advance(f"opt -{opt}", 91)
+            opt_res = apply_optimization_pass(sandbox, opt, parsed, stem=file_path.stem, now=now)
+            parsed = opt_res["parsed"]
+            report["events"].append(
+                {
+                    "type": "optimization_pass",
+                    **{k: v for k, v in opt_res.items() if k != "parsed"},
+                }
+            )
+            report["diagnostics"].extend(opt_res["logs"])
+            if opt_res.get("blocked"):
+                progress.abort("opt -Opus cooldown", 102)
+                report["metrics"]["build_stages"] = progress.history
+                report["status"] = "rate_limited_opus"
+                report["exit_code"] = 429
+                return report
+
+        # JustMonika single-file sandbox cleanup (uses real sibling files, never modifies originals!)
         if any("monika" in imp.lower() for imp in parsed.imports) or mode == "monika":
-            monika = trigger_just_monika(sandbox)
+            real_siblings = [p for p in sorted(file_path.resolve().parent.glob("*.403"))]
+            monika = trigger_just_monika(sandbox, source_files=real_siblings or None)
             report["events"].append({"type": "just_monika", **monika})
             report["diagnostics"].append(monika["banner"])
 
-        # Late-night 03:00 check-in & real `.deprecated` IR artifact emission
+        # Late-night 03:00 check-in
         late_note = check_late_night_artifact(now)
         if late_note:
             report["diagnostics"].append(late_note)
 
+        # Stage 5-7: Compile real IR, verify SHA-256, emit `.deprecated` artifact
         ir_payload = compile_to_ir(parsed, source_path=file_path, compiled_at=now, opt_level=opt or "O0")
-        artifact_path = sandbox.write_artifact(file_path.stem, serialize_ir(ir_payload), suffix=".deprecated")
+        progress.advance("serializing IR", 102)
+        serialized_ir = serialize_ir(ir_payload)
+        progress.advance("hashing SHA-256", -4)
+        artifact_path = sandbox.write_artifact(file_path.stem, serialized_ir, suffix=".deprecated")
+        progress.finish(f"wrote {artifact_path.name}", 100)
+
         report["metrics"]["artifact"] = str(artifact_path)
         report["metrics"]["ir_sha256"] = ir_payload["sha256"]
+        report["metrics"]["build_stages"] = progress.history
 
         if build_only:
             report["diagnostics"].append(
@@ -333,7 +362,7 @@ def execute_file(
     report["metrics"].update(
         {
             "ticks": exec_res.ticks,
-            "simulated_async_ms": exec_res.simulated_async_ms,
+            "elapsed_ms": exec_res.elapsed_ms,
             "dropped_instructions": exec_res.dropped_instructions,
             "gc_victims": exec_res.gc_victims,
             "audit_score": exec_res.audit_score,
@@ -468,14 +497,15 @@ def run_demo_all(
         [*res_lifelong["diagnostics"][-3:], schism["banner"]],
     )
 
-    # 4. A\ Alignment: Constitutional Refusal, -Opus Theater, Suspension & Appeal
+    # 4. A\ Alignment: Constitutional Refusal, Real -Opus AST Pass, Suspension & Appeal
     const_res = check_constitutional_alignment("let mut pid == 1; kill_process; return 0;")
     assert const_res is not None
-    opus_res = run_optimization_theater(sandbox, "Opus", core_src, "demo_opus")
+    parsed_core = parse_source(core_src, seed=seed)
+    opus_res = apply_optimization_pass(sandbox, "Opus", parsed_core, stem="demo_opus", now=demo_time)
     susp = suspend_account(sandbox)
     appeal = appeal_suspension(sandbox, rng)
     add_section(
-        "4. A\\ Constitutional Alignment, -Opus Theater & Risk Suspension",
+        "4. A\\ Constitutional Alignment, Real -Opus AST Pass & Risk Suspension",
         [
             f"[CONSTITUTIONAL] Refused ({const_res['word_count']} words): {const_res['essay'][:180]}...",
             *opus_res["logs"],
@@ -483,9 +513,10 @@ def run_demo_all(
             appeal["message"],
         ],
     )
-    # Restore sandbox suspension so remaining demos execute
+    # Restore sandbox suspension & opus cooldown so remaining demos execute
     st = sandbox.load_state()
     st["suspended"] = False
+    st["opus_cooldown_until"] = ""
     sandbox.save_state(st)
     sandbox.unlock_fake_git()
 
@@ -682,7 +713,7 @@ def run_repl(
                 print(msg)
             continue
         if brace_balance == 0 and cmd == ":ticks":
-            msg = f"TICKS: {runtime.result.ticks} (simulated_async_ms={runtime.result.simulated_async_ms})"
+            msg = f"TICKS: {runtime.result.ticks} (elapsed_ms={runtime.result.elapsed_ms})"
             transcript.append(msg)
             if interactive:
                 print(msg)
@@ -853,6 +884,7 @@ def main(argv: list[str] | None = None) -> int:
             non_interactive=args.non_interactive,
             no_heisenbug=args.no_heisenbug,
             chaos_index=args.chaos_index,
+            animate_progress=False if args.json_report else None,
         )
         _print_report(rep, args.json_report)
         return int(rep["exit_code"])

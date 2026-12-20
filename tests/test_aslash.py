@@ -12,13 +12,14 @@ from datetime import datetime
 from pathlib import Path
 
 from aslash.alignment import (
+    StageProgressBar,
     appeal_suspension,
+    apply_optimization_pass,
     check_blahaj_jit,
     check_constitutional_alignment,
     check_friday_work_life_balance,
     check_late_night_artifact,
     detect_heisenbug,
-    run_optimization_theater,
     suspend_account,
 )
 from aslash.caffeine import (
@@ -309,10 +310,18 @@ class TestAlignmentEventsCaffeineAndCLI(unittest.TestCase):
         self.assertIn("refuse", const_res["rewritten_source"])
         self.assertGreaterEqual(const_res["word_count"], 200)
 
-        opus = run_optimization_theater(self.sandbox, "Opus", "let mut x == 1;", "sample")
+        parsed_sample = parse_source(
+            '#pragma i_accept_all_liability\nif true = true {\n    print("yes");\n} else {\n    print("no");\n}\n',
+            seed=1,
+        )
+        opus = apply_optimization_pass(self.sandbox, "Opus", parsed_sample, stem="sample", now=self.now)
         self.assertTrue(opus["blocked"])
-        self.assertTrue(any("12,000" in ln for ln in opus["logs"]))
-        self.assertTrue(any("5 hours" in ln for ln in opus["logs"]))
+        self.assertGreaterEqual(opus["mutations"], 1)
+        self.assertTrue(Path(opus["artifact"]).exists())
+        # Second call inside the 5-hour cooldown is genuinely rejected from persisted state
+        opus_again = apply_optimization_pass(self.sandbox, "Opus", parsed_sample, stem="sample", now=self.now)
+        self.assertTrue(opus_again["blocked"])
+        self.assertTrue(opus_again.get("cooldown_active"))
 
         susp = suspend_account(self.sandbox)
         self.assertTrue(susp["suspended"])
@@ -477,6 +486,53 @@ class TestRealLanguageWorkflows(unittest.TestCase):
         blame = inspect_real_git_blame(repo_root, repo_root / "README.md")
         self.assertTrue(blame["found"])
         self.assertNotEqual(blame["commit"], "0000000")
+
+    def test_real_progress_bar_ast_opt_passes_and_block_averaging(self) -> None:
+        # 1. Real TTY `\r` progress bar + real abort on compile error (never fakes 100%)
+        stream = io.StringIO()
+        bar = StageProgressBar(stream=stream, animate=True, slow=False)
+        bar.advance("reading source", 14)
+        bar.abort("parsing AST", 48)
+        self.assertIn("\r", stream.getvalue())
+        self.assertEqual(bar.history[-1][1], 48)
+
+        bad_file = Path(self.tmp.name) / "missing_waiver.403"
+        bad_file.write_text('print("oops");\n', encoding="utf-8")
+        bad_rep = execute_file(bad_file, sandbox=self.sandbox, now=self.now, seed=1, no_heisenbug=True)
+        self.assertEqual(bad_rep["exit_code"], 1)
+        self.assertEqual(bad_rep["metrics"]["build_stages"][-1][1], 48)
+
+        # 2. Real -Haiku AST pruning (truncates 5 statements to 3) & -Sonnet constant folding
+        opt_src = (
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ designer built real AST optimization passes.\n"
+            "import @aslash/math-add-v3;\n"
+            "#[total] #[pinned] let mut folded: i64 == 2 + 3;\n"
+            "print(folded);\n"
+            'print("line3");\n'
+            'print("line4_pruned_by_haiku");\n'
+            'print("line5_pruned_by_haiku");\n'
+        )
+        parsed = parse_source(opt_src, seed=1)
+        haiku_res = apply_optimization_pass(self.sandbox, "Haiku", parsed, stem="opt", now=self.now)
+        self.assertEqual(haiku_res["dropped_statements"], 2)
+        haiku_run = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=1).run(haiku_res["parsed"])
+        self.assertNotIn("line4_pruned_by_haiku", haiku_run.stdout)
+        self.assertGreaterEqual(haiku_run.elapsed_ms, 0.0)
+
+        sonnet_res = apply_optimization_pass(self.sandbox, "Sonnet", parsed, stem="opt", now=self.now)
+        self.assertEqual(sonnet_res["folded_expressions"], 1)
+        self.assertEqual(sonnet_res["parsed"].statements[1].data["expr"], "5")
+
+        # 3. Real [BLOCK-AVG] relocation: indent=0 inside brace=1 -> avg=0 (escapes the false `if`!)
+        avg_src = '#pragma i_accept_all_liability\nif false = true {\nprint("escaped_via_block_avg");\n}\n'
+        avg_parsed = parse_source(avg_src, seed=1)
+        avg_run = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=1).run(avg_parsed)
+        self.assertIn("escaped_via_block_avg", avg_run.stdout)
+
+        # 4. `caffeine install` creates a real `.403` module file inside `.aslash_sandbox/packages/`
+        install_package(self.sandbox, "@aslash/homo")
+        self.assertTrue((self.sandbox.packages_dir / "@aslash__homo.403").exists())
 
 
 if __name__ == "__main__":

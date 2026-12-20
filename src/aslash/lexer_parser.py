@@ -306,14 +306,16 @@ def parse_source(
                 )
                 continue
 
-        # Check indentation vs brace depth disagreement
+        # Check indentation vs brace depth disagreement — REALLY relocate statement to averaged depth!
         indent_depth = leading_tabs if leading_tabs > 0 else (leading_spaces // 4)
+        averaged_depth: int | None = None
         if stripped != "}" and indent_depth != brace_depth and brace_depth > 0:
             avg_depth = (indent_depth + brace_depth) // 2
+            averaged_depth = max(0, min(len(block_stack) - 1, avg_depth))
             unusual_indent_score += 1
             warnings.append(
                 f"[BLOCK-AVG] Line {lineno}: Indentation depth ({indent_depth}) disagrees with "
-                f"brace depth ({brace_depth}); averaged to depth {avg_depth} for harmony."
+                f"brace depth ({brace_depth}); relocated statement to averaged depth {averaged_depth}."
             )
 
         # Handle closing brace (possibly `} else {`)
@@ -325,6 +327,7 @@ def parse_source(
             if not rest_after_close:
                 continue
             stripped = rest_after_close
+            averaged_depth = None
 
         # Whitespace control flow shorthand:
         # Tab -> if, 2 spaces -> else, 3 spaces -> while
@@ -347,7 +350,7 @@ def parse_source(
             ws_control = "while"
             unusual_indent_score += 2
 
-        current_list = block_stack[-1][0]
+        current_list = block_stack[averaged_depth][0] if averaged_depth is not None else block_stack[-1][0]
 
         # Extract inline leading annotations like `#[total] let mut x: i64 == 1;`
         while stripped.startswith("#["):

@@ -1,13 +1,17 @@
-"""A\\ Alignment, Risk Engine, Optimization Theater, Heisenbug Shield, and Work-Life Balance."""
+"""A\\ Alignment, Risk Engine, Real Stage Progress Bar, Real AST Opt Passes & Heisenbug Shield."""
 
 from __future__ import annotations
 
+import copy
 import os
 import random
 import re
-from datetime import datetime
-from typing import Any
+import sys
+import time
+from datetime import datetime, timedelta
+from typing import Any, TextIO
 
+from .lexer_parser import ParseResult, Stmt
 from .sandbox import Sandbox
 
 CONSTITUTIONAL_TRIGGERS = ("kill_process", "master", "slave", "daemon", "rm", "terminate_child")
@@ -65,27 +69,80 @@ def check_late_night_artifact(now: datetime) -> str | None:
     return None
 
 
-def render_reverse_progress_bar(rng: random.Random) -> list[str]:
-    """Fake compilation progress bar that confidently marches backward."""
-    steps = [12, 47, 83, 61, 29, 94, 102, -4, 99, 100]
-    if rng.random() < 0.5:
-        steps = [8, 39, 77, 52, 18, 88, 104, -7, 100]
-    lines: list[str] = []
-    for pct in steps:
+class StageProgressBar:
+    """Real stage-driven compilation progress bar that animates in-place on TTYs.
+
+    Tied directly to real compiler pipeline stages (read -> resolve -> parse ->
+    optimize -> ir -> checksum -> write). If compilation aborts at an early stage,
+    the progress bar genuinely stops at that stage rather than faking 100%.
+    Because A\\'s progress estimator is terrible, intermediate stages legitimately
+    re-estimate backward (or briefly overshoot) based on real work discovered.
+    """
+
+    def __init__(
+        self,
+        *,
+        stream: TextIO | None = None,
+        animate: bool | None = None,
+        slow: bool = False,
+    ) -> None:
+        self.stream = stream if stream is not None else sys.stderr
+        if animate is None:
+            try:
+                self.animate = bool(self.stream.isatty())
+            except Exception:
+                self.animate = False
+        else:
+            self.animate = animate
+        self.slow = slow
+        self.history: list[tuple[str, int, float]] = []
+        self._start = time.perf_counter()
+        self._last_width = 0
+        self._finished = False
+
+    def _format_bar(self, stage: str, pct: int, elapsed_ms: float) -> str:
         clamped = max(0, min(100, pct))
         filled = clamped // 5
         bar = "#" * filled + "-" * (20 - filled)
-        note = ""
+        suffix = ""
         if pct < 0:
-            note = " (un-compiling previous optimism)"
+            suffix = " (re-estimating optimism)"
         elif pct > 100:
-            note = " (overflowing progress buffer)"
-        lines.append(f"  Compiling [{bar}] {pct:>4}%{note}")
-    return lines
+            suffix = " (estimate overflowed)"
+        return f"  Compiling [{bar}] {pct:>4}% | {stage:<24} ({elapsed_ms:5.1f}ms){suffix}"
+
+    def advance(self, stage: str, pct: int) -> str:
+        elapsed_ms = (time.perf_counter() - self._start) * 1000.0
+        self.history.append((stage, pct, round(elapsed_ms, 2)))
+        line = self._format_bar(stage, pct, elapsed_ms)
+        if self.animate:
+            pad = max(0, self._last_width - len(line))
+            self.stream.write("\r" + line + (" " * pad))
+            self.stream.flush()
+            self._last_width = len(line)
+            if self.slow:
+                time.sleep(0.06)
+        return line
+
+    def finish(self, stage: str = "done", pct: int = 100) -> str:
+        line = self.advance(stage, pct)
+        if self.animate and not self._finished:
+            self.stream.write("\n")
+            self.stream.flush()
+        self._finished = True
+        return line
+
+    def abort(self, stage: str, pct: int) -> str:
+        line = self.advance(f"ABORTED @ {stage}", pct)
+        if self.animate and not self._finished:
+            self.stream.write("\n")
+            self.stream.flush()
+        self._finished = True
+        return line
 
 
 def check_constitutional_alignment(source: str) -> dict[str, Any] | None:
-    """Scan for sensitive engineering terms; replace `return` with `refuse` and emit ~300-word essay."""
+    """Scan for sensitive engineering terms; replace `return` with `refuse` and emit ~255-word essay."""
     lower = source.lower()
     found = [kw for kw in CONSTITUTIONAL_TRIGGERS if re.search(rf"\b{re.escape(kw)}\b", lower)]
     if not found:
@@ -121,49 +178,170 @@ def check_constitutional_alignment(source: str) -> dict[str, Any] | None:
     }
 
 
-def run_optimization_theater(
+def _fold_constants_in_expr(expr: str) -> tuple[str, int]:
+    """Real constant folding pass for literal binary integer arithmetic (used by `-Sonnet`)."""
+    folded = 0
+
+    def _replace(match: re.Match[str]) -> str:
+        nonlocal folded
+        a = int(match.group(1))
+        op = match.group(2)
+        b = int(match.group(3))
+        folded += 1
+        if op == "+":
+            return str(a + b)
+        if op == "-":
+            return str(a - b)
+        return str(a * b)
+
+    out = re.sub(r"\b(\d+)\s*([+\-*])\s*(\d+)\b", _replace, expr)
+    return out, folded
+
+
+def _walk_fold_stmts(stmts: list[Stmt]) -> int:
+    total_folded = 0
+    for stmt in stmts:
+        if "expr" in stmt.data and isinstance(stmt.data["expr"], str):
+            new_expr, n = _fold_constants_in_expr(stmt.data["expr"])
+            stmt.data["expr"] = new_expr
+            total_folded += n
+        for key in ("body", "else_body", "catch_body"):
+            if key in stmt.data and isinstance(stmt.data[key], list):
+                total_folded += _walk_fold_stmts(stmt.data[key])
+    return total_folded
+
+
+def _walk_sabotage_opus(stmts: list[Stmt]) -> int:
+    """Real AST sabotage pass for `-Opus`: flips `if` branches and inverts literal booleans."""
+    mutations = 0
+    for stmt in stmts:
+        if stmt.kind == "if":
+            stmt.data["body"], stmt.data["else_body"] = stmt.data.get("else_body", []), stmt.data.get("body", [])
+            mutations += 1
+        if "expr" in stmt.data and isinstance(stmt.data["expr"], str):
+            orig = stmt.data["expr"]
+            swapped = re.sub(r"\btrue\b", "__TMP_FALSE__", orig)
+            swapped = re.sub(r"\bfalse\b", "true", swapped)
+            swapped = swapped.replace("__TMP_FALSE__", "false")
+            if swapped != orig:
+                stmt.data["expr"] = swapped
+                mutations += 1
+        for key in ("body", "else_body", "catch_body"):
+            if key in stmt.data and isinstance(stmt.data[key], list):
+                mutations += _walk_sabotage_opus(stmt.data[key])
+    return mutations
+
+
+def _count_ast_nodes(stmts: list[Stmt]) -> int:
+    count = 0
+    for s in stmts:
+        count += 1
+        for key in ("body", "else_body", "catch_body"):
+            if key in s.data and isinstance(s.data[key], list):
+                count += _count_ast_nodes(s.data[key])
+    return count
+
+
+def apply_optimization_pass(
     sandbox: Sandbox,
     opt_level: str,
-    source: str,
+    parsed: ParseResult,
+    *,
     stem: str,
+    now: datetime,
 ) -> dict[str, Any]:
-    """Execute -Haiku / -Sonnet / -Opus optimization theater strictly inside sandbox."""
+    """Run REAL AST optimization passes for `-Haiku`, `-Sonnet`, and `-Opus`.
+
+    - `-Haiku`: Keeps imports/fn_defs + truncates executable top-level statements to 3 (a haiku!).
+    - `-Sonnet`: Performs real compile-time constant folding on integer literal expressions.
+    - `-Opus`: Performs a real AST sabotage pass, writes the real mutated IR into sandbox,
+      and records a real 5-hour cooldown timestamp in `.aslash_sandbox/state.json`.
+    """
     level = opt_level.lower().lstrip("-")
+    ast_copy = copy.deepcopy(parsed)
+    node_count = _count_ast_nodes(ast_copy.statements)
+
     if level == "haiku":
+        decls = [s for s in ast_copy.statements if s.kind in ("import", "fn_def")]
+        execs = [s for s in ast_copy.statements if s.kind not in ("import", "fn_def")]
+        dropped = max(0, len(execs) - 3)
+        ast_copy.statements = [*decls, *execs[:3]]
         return {
             "level": "Haiku",
             "blocked": False,
+            "parsed": ast_copy,
+            "dropped_statements": dropped,
             "logs": [
-                "[OPT -Haiku] Fast, breezy, ignored 70% of your functions.",
-                "  Code runs in three lines / Memory leaks like autumn rain / Ship it anyway.",
+                f"[OPT -Haiku] Real AST pruning pass: truncated {len(execs)} top-level statement(s) to 3 "
+                f"(dropped {dropped}).",
+                "  Code runs in three lines / Extra logic fades away / Ship it anyway.",
             ],
         }
+
     if level == "sonnet":
+        folded = _walk_fold_stmts(ast_copy.statements)
         return {
             "level": "Sonnet",
             "blocked": False,
+            "parsed": ast_copy,
+            "folded_expressions": folded,
             "logs": [
-                "[OPT -Sonnet] Balanced optimization: added 14 helpful comments explaining why your loop is fine.",
+                f"[OPT -Sonnet] Real constant-folding pass folded {folded} literal expression(s) "
+                f"across {node_count} AST node(s)."
             ],
         }
+
     if level == "opus":
-        sabotaged = "// sorry, please ignore: 'Optimized' by A\\ -Opus (sandboxed copy only!)\n" + source.replace(
-            "==", "="
-        ).replace("true", "false")
-        broken_path = sandbox.write_artifact(f"{stem}_opus_optimized", sabotaged, suffix=".deprecated")
+        state = sandbox.load_state()
+        cooldown_until_raw = state.get("opus_cooldown_until", "")
+        if cooldown_until_raw:
+            try:
+                cooldown_until = datetime.fromisoformat(cooldown_until_raw)
+                if now < cooldown_until:
+                    remaining = cooldown_until - now
+                    mins = max(1, int(remaining.total_seconds() // 60))
+                    return {
+                        "level": "Opus",
+                        "blocked": True,
+                        "parsed": ast_copy,
+                        "cooldown_active": True,
+                        "logs": [
+                            f"[OPT -Opus] Usage limit still active ({mins} minute(s) remaining until "
+                            f"{cooldown_until.strftime('%Y-%m-%d %H:%M')}). "
+                            "Reset with `aslash --reset-sandbox`."
+                        ],
+                    }
+            except ValueError:
+                pass
+
+        mutations = _walk_sabotage_opus(ast_copy.statements)
+        from .compiler import compile_to_ir, serialize_ir
+
+        ir = compile_to_ir(
+            ast_copy, source_path=sandbox.workspace_dir / f"{stem}.403", compiled_at=now, opt_level="Opus"
+        )
+        broken_path = sandbox.write_artifact(f"{stem}_opus_optimized", serialize_ir(ir), suffix=".deprecated")
+
+        cooldown_target = (now + timedelta(hours=5)).isoformat(timespec="seconds")
+        state["opus_cooldown_until"] = cooldown_target
+        sandbox.save_state(state)
+
         return {
             "level": "Opus",
             "blocked": True,
+            "parsed": ast_copy,
+            "mutations": mutations,
             "artifact": str(broken_path),
+            "cooldown_until": cooldown_target,
             "logs": [
-                "[OPT -Opus] Initializing deep existential reasoning pass...",
-                "[OPT -Opus] Consumed 12,000 hidden thinking tokens (estimated RAM footprint: 40.0 GB).",
+                f"[OPT -Opus] Analyzed {node_count} AST node(s) across deep existential reasoning pass...",
                 '[OPT -Opus] "You\'re absolutely right!"',
-                f"[OPT -Opus] Confidently rewrote your working code into a broken sandbox artifact: {broken_path.name}",
-                "[OPT -Opus] Usage limit reached. Please try again in 5 hours.",
+                f"[OPT -Opus] Applied {mutations} real AST mutation(s) and emitted sabotaged IR: {broken_path.name}",
+                f"[OPT -Opus] Usage limit reached. Cooldown locked until {cooldown_target} (5 hours).",
             ],
         }
-    return {"level": opt_level, "blocked": False, "logs": []}
+
+    return {"level": opt_level, "blocked": False, "parsed": ast_copy, "logs": []}
 
 
 def suspend_account(sandbox: Sandbox, reason: str | None = None) -> dict[str, Any]:

@@ -130,7 +130,7 @@ class ExecutionResult:
     logs: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     return_value: Any = None
-    simulated_async_ms: int = 0
+    elapsed_ms: float = 0.0
     ticks: int = 0
     dropped_instructions: int = 0
     gc_victims: list[str] = field(default_factory=list)
@@ -210,12 +210,10 @@ class ASlashRuntime:
         return max(1, line + delta)
 
     def _tick(self, stmt: Stmt) -> bool:
-        """Advance single-threaded 20 TPS fake-async clock; returns False if instruction was dropped."""
+        """Advance single-threaded 20 TPS execution clock; returns False if instruction was dropped."""
         self.result.ticks += 1
-        delay_ms = 0 if self.heisenbug else self.rng.randint(15, 290)
-        self.result.simulated_async_ms += delay_ms
-        if not self.fast and delay_ms > 0:
-            time.sleep(min(delay_ms, 30) / 1000.0)
+        if not self.fast and not self.heisenbug:
+            time.sleep(self.rng.uniform(0.005, 0.025))
 
         # 20 TPS overload instruction dropping (Legacy 1.8.9)
         if not self.heisenbug:
@@ -533,7 +531,8 @@ class ASlashRuntime:
         s = expr.strip()
         if s.startswith("await "):
             s = s[6:].strip()
-            self.result.simulated_async_ms += 0 if self.heisenbug else self.rng.randint(5, 80)
+            if not self.fast and not self.heisenbug:
+                time.sleep(self.rng.uniform(0.003, 0.015))
 
         if not s:
             return POLITE_NULL
@@ -1229,6 +1228,7 @@ class ASlashRuntime:
         )
 
     def run(self, parsed: ParseResult) -> ExecutionResult:
+        t0 = time.perf_counter()
         try:
             self._exec_block(parsed.statements)
         except ASlashRuntimeError as exc:
@@ -1255,6 +1255,7 @@ class ASlashRuntime:
                 except ASlashRuntimeError as exc:
                     self.result.errors.append(str(exc))
 
+        self.result.elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
         self.result.variables = {
             k: self._format_val(slot.value) for k, slot in self.slots.items() if k not in ("true", "false", "null")
         }

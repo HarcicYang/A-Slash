@@ -41,6 +41,7 @@ def default_state(now: datetime | None = None) -> dict[str, Any]:
         "alibis": {},
         "disbanded": False,
         "schism_repos": [],
+        "opus_cooldown_until": "",
     }
 
 
