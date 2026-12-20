@@ -656,6 +656,18 @@ class TestRealLanguageWorkflows(unittest.TestCase):
         self.assertEqual(r_hs["exit_code"], 1)
         self.assertTrue(any("I am high-spec, after all!" in d for d in r_hs["diagnostics"]))
 
+        # 7. Post-subcommand global flags work cleanly in both `aslash` and `caffeine`
+        from aslash.caffeine import main as caffeine_main
+
+        buf_c = io.StringIO()
+        with redirect_stdout(buf_c):
+            rc_c = caffeine_main(["update", "--sandbox-dir", self.tmp.name, "--fake-time", "2026-12-21 09:00"])
+        self.assertEqual(rc_c, 0)
+        buf_a = io.StringIO()
+        with redirect_stdout(buf_a):
+            rc_a = cli_main(["appeal", "--sandbox-dir", self.tmp.name, "--seed", "42"])
+        self.assertEqual(rc_a, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

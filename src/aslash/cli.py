@@ -45,15 +45,36 @@ from .sandbox import Sandbox
 VALID_EXTENSIONS = (".403", ".a\\", ".banned")
 
 
+_GLOBAL_VALUE_FLAGS = frozenset({"--seed", "--fake-time", "--fake-project-age", "--mode", "--opt", "--sandbox-dir"})
+_GLOBAL_BOOL_FLAGS = frozenset(
+    {"--demo-all", "--json-report", "--reset-sandbox", "--non-interactive", "--slow", "--no-heisenbug", "--chaos-index"}
+)
+
+
 def _normalize_argv(argv: list[str]) -> list[str]:
-    """Support iconic single-dash flags `-Haiku`, `-Sonnet`, `-Opus`, `-O3`."""
-    out: list[str] = []
+    """Support single-dash `-Haiku/-Sonnet/-Opus/-O3` AND global flags placed after subcommands."""
+    expanded: list[str] = []
     for tok in argv:
         if tok in ("-Haiku", "-Sonnet", "-Opus", "-O3"):
-            out.extend(["--opt", tok[1:]])
+            expanded.extend(["--opt", tok[1:]])
         else:
-            out.append(tok)
-    return out
+            expanded.append(tok)
+
+    global_prefix: list[str] = []
+    rest: list[str] = []
+    i = 0
+    while i < len(expanded):
+        tok = expanded[i]
+        if tok in _GLOBAL_VALUE_FLAGS and i + 1 < len(expanded):
+            global_prefix.extend([tok, expanded[i + 1]])
+            i += 2
+        elif any(tok.startswith(f"{flag}=") for flag in _GLOBAL_VALUE_FLAGS) or tok in _GLOBAL_BOOL_FLAGS:
+            global_prefix.append(tok)
+            i += 1
+        else:
+            rest.append(tok)
+            i += 1
+    return [*global_prefix, *rest]
 
 
 def _discover_sibling_modules(file_path: Path) -> list[str]:

@@ -240,6 +240,28 @@ def upgrade_package(sandbox: Sandbox, pkg: str = "@aslash/core") -> dict[str, An
     }
 
 
+_CAFFEINE_VALUE_FLAGS = frozenset({"--sandbox-dir", "--fake-time", "--seed"})
+
+
+def _normalize_caffeine_argv(argv: list[str]) -> list[str]:
+    """Allow global flags (`--fake-time`, `--seed`, `--sandbox-dir`) before or after subcommands."""
+    global_prefix: list[str] = []
+    rest: list[str] = []
+    i = 0
+    while i < len(argv):
+        tok = argv[i]
+        if tok in _CAFFEINE_VALUE_FLAGS and i + 1 < len(argv):
+            global_prefix.extend([tok, argv[i + 1]])
+            i += 2
+        elif any(tok.startswith(f"{flag}=") for flag in _CAFFEINE_VALUE_FLAGS):
+            global_prefix.append(tok)
+            i += 1
+        else:
+            rest.append(tok)
+            i += 1
+    return [*global_prefix, *rest]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="caffeine",
@@ -261,7 +283,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("list", help="List installed sandbox packages")
     sub.add_parser("status", help="Inspect daily dose compliance and dependency jitter risk")
 
-    args = parser.parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(_normalize_caffeine_argv(raw_argv))
     sandbox = Sandbox(args.sandbox_dir)
     now = parse_fake_time(args.fake_time)
     rng = random.Random(args.seed)
