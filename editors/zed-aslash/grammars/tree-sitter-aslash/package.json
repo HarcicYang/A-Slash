@@ -1,0 +1,22 @@
+{
+  "name": "tree-sitter-aslash",
+  "version": "0.4.3",
+  "description": "Tree-sitter grammar for A\\ (A-Slash) (.403)",
+  "license": "SEE LICENSE IN ../../../LICENSE",
+  "keywords": [
+    "tree-sitter",
+    "aslash",
+    "esolang"
+  ],
+  "tree-sitter": [
+    {
+      "scope": "source.aslash",
+      "file-types": [
+        "403"
+      ],
+      "highlights": [
+        "../../languages/aslash/highlights.scm"
+      ]
+    }
+  ]
+}

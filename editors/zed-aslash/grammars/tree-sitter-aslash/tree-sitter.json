@@ -1,0 +1,23 @@
+{
+  "grammars": [
+    {
+      "name": "aslash",
+      "camelcase": "ASlash",
+      "scope": "source.aslash",
+      "path": ".",
+      "file-types": [
+        "403"
+      ]
+    }
+  ],
+  "metadata": {
+    "version": "0.4.3",
+    "license": "LicenseRef-MITNC-1.0",
+    "description": "Tree-sitter grammar for A\\ (A-Slash)",
+    "authors": [
+      {
+        "name": "HarcicYang"
+      }
+    ]
+  }
+}
