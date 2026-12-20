@@ -9,3 +9,5 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+editors/zed-aslash/grammars/*.wasm
+editors/zed-aslash/grammars/aslash/

@@ -1,3 +1,6 @@
+; Base identifier fallback (overridden by more specific rules below)
+(identifier) @variable
+
 ; Comments — visually distinguish ignored, praise, and executable comments!
 (ignored_comment) @comment
 (praise_comment) @comment.doc
@@ -114,6 +117,11 @@
   "{"
   "}"
 ] @punctuation.bracket
+
+; Keep the entire `#[...]` annotation uniformly highlighted (override `]` bracket rule)
+(annotation
+  "#[" @attribute
+  "]" @attribute)
 
 [
   ","
