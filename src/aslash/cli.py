@@ -7,6 +7,7 @@ import contextlib
 import json
 import random
 import sys
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -111,6 +112,9 @@ def execute_file(
     chaos_index: bool = False,
     animate_progress: bool | None = None,
     env: dict[str, str] | None = None,
+    stream_stdout: bool = False,
+    input_fn: Callable[[str], str] | None = None,
+    key_fn: Callable[[str], str] | None = None,
 ) -> dict[str, Any]:
     """Run the full A\\ compilation & execution pipeline on a file."""
     rng = random.Random(seed)
@@ -381,6 +385,12 @@ def execute_file(
         )
 
     # Execute runtime!
+    if stream_stdout:
+        for diag_line in report["diagnostics"]:
+            print(diag_line)
+        report["_printed_diag_count"] = len(report["diagnostics"])
+        report["_streamed_stdout"] = True
+
     runtime = ASlashRuntime(
         sandbox=sandbox,
         now=now,
@@ -395,6 +405,9 @@ def execute_file(
         dark_mode=dark_mode,
         source_dir=source_dir,
         source_name=source_name,
+        input_fn=input_fn,
+        key_fn=key_fn,
+        on_print=(lambda line: print(line, flush=True)) if stream_stdout else None,
         runtime_env=env,
         o3_enabled=o3_active,
         blahaj_jit=(blahaj is not None),
@@ -1010,11 +1023,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _print_report(report: dict[str, Any], json_report: bool) -> None:
     if json_report:
-        print(json.dumps(report, indent=2))
+        clean = {k: v for k, v in report.items() if not k.startswith("_")}
+        print(json.dumps(clean, indent=2))
         return
-    for line in report.get("diagnostics", []):
+    printed_diags = int(report.get("_printed_diag_count", 0))
+    for line in report.get("diagnostics", [])[printed_diags:]:
         print(line)
-    if report.get("output"):
+    if report.get("output") and not report.get("_streamed_stdout"):
         print("--- STDOUT ---")
         for out_line in report["output"]:
             print(out_line)
@@ -1072,6 +1087,7 @@ def main(argv: list[str] | None = None) -> int:
             no_heisenbug=args.no_heisenbug,
             chaos_index=args.chaos_index,
             animate_progress=False if args.json_report else None,
+            stream_stdout=(args.command == "run" and not args.json_report),
         )
         _print_report(rep, args.json_report)
         return int(rep["exit_code"])

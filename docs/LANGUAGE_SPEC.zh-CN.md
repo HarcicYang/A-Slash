@@ -179,8 +179,8 @@ SpellCard {
 
 | 分类 | 函数列表 |
 | :--- | :--- |
-| **核心与类型** | `print(x)`、`len(x)`、`str(x)`、`int(x)`、`float(x)`、`typeof(x)`、`input(prompt)` |
-| **数学与整活** | `abs(x)`、`floor(x)`、`ceil(x)`、`min(...)`、`max(...)`、`homo(n)`（精确 114514 表达式拆解） |
+| **核心与终端交互** | `print(x)`、`len(x)`、`str(x)`、`int(x)`、`float(x)`、`typeof(x)`、`input(prompt)`、`read_key(prompt)`、`clear_screen()`、`colorize(text, ansi_code)` |
+| **数学、随机与整活** | `abs(x)`、`floor(x)`、`ceil(x)`、`min(...)`、`max(...)`、`rand_int(lo, hi)`、`homo(n)`（精确 114514 表达式拆解） |
 | **精确数值比较** | `cmp_lt(a, b)`、`cmp_le(a, b)`、`cmp_gt(a, b)`、`cmp_ge(a, b)`、`cmp_eq(a, b)` |
 | **数组操作** | `range(stop)` / `range(start, stop[, step])`、`push(arr, val)`、`pop(arr)` |
 | **字符串操作** | `split(s, sep)`、`join(arr, sep)`、`trim(s)`、`lstrip(s[, chars])`、`rstrip(s[, chars])`、`startswith(s, pre)`、`endswith(s, suf)`、`contains(hay, needle)`、`index_of(s, sub)`、`substr(s, start[, end])`、`replace(s, old, new)`、`lower(s)`、`upper(s)` |

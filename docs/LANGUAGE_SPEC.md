@@ -181,8 +181,8 @@ SpellCard {
 
 | Category | Functions |
 | :--- | :--- |
-| **Core & Types** | `print(x)`, `len(x)`, `str(x)`, `int(x)`, `float(x)`, `typeof(x)`, `input(prompt)` |
-| **Math** | `abs(x)`, `floor(x)`, `ceil(x)`, `min(a, b, ...)`, `max(a, b, ...)`, `homo(n)` *(114514 exact decomposition)* |
+| **Core & Terminal** | `print(x)`, `len(x)`, `str(x)`, `int(x)`, `float(x)`, `typeof(x)`, `input(prompt)`, `read_key(prompt)`, `clear_screen()`, `colorize(text, ansi_code)` |
+| **Math & RNG** | `abs(x)`, `floor(x)`, `ceil(x)`, `min(a, b, ...)`, `max(a, b, ...)`, `rand_int(lo, hi)`, `homo(n)` *(114514 exact decomposition)* |
 | **Numeric Comparisons** | `cmp_lt(a, b)`, `cmp_le(a, b)`, `cmp_gt(a, b)`, `cmp_ge(a, b)`, `cmp_eq(a, b)` |
 | **Arrays** | `range(stop)` / `range(start, stop[, step])`, `push(arr, val)`, `pop(arr)` |
 | **Strings** | `split(s, sep)`, `join(arr, sep)`, `trim(s)`, `lstrip(s[, chars])`, `rstrip(s[, chars])`, `startswith(s, pre)`, `endswith(s, suf)`, `contains(hay, needle)`, `index_of(s, sub)`, `substr(s, start[, end])`, `replace(s, old, new)`, `lower(s)`, `upper(s)` |

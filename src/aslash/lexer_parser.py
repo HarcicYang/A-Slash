@@ -309,7 +309,7 @@ def parse_source(
         # Check indentation vs brace depth disagreement — REALLY relocate statement to averaged depth!
         indent_depth = leading_tabs if leading_tabs > 0 else (leading_spaces // 4)
         averaged_depth: int | None = None
-        if stripped != "}" and indent_depth != brace_depth and brace_depth > 0:
+        if not stripped.startswith("}") and indent_depth != brace_depth and brace_depth > 0:
             avg_depth = (indent_depth + brace_depth) // 2
             averaged_depth = max(0, min(len(block_stack) - 1, avg_depth))
             unusual_indent_score += 1

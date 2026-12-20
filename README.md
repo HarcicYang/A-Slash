@@ -106,6 +106,10 @@ uv run aslash --demo-all --seed 42
 # Emit a deadpan JSON diagnostic report
 uv run aslash --demo-all --seed 42 --json-report
 
+# Play a real ANSI-colored console 2048 game written 100% in A\ (.403)!
+# Supports WASD / Arrow keys, [C] Cursed A\ Chaos Mode, [R] Restart, [Q] Quit
+uv run aslash run examples/game_2048.403
+
 # Execute real Turing-complete .403 programs & compiled `.banned` IR bytecode
 uv run aslash --no-heisenbug --seed 42 run examples/fibonacci.403
 uv run aslash --no-heisenbug --seed 42 run examples/fizzbuzz.403

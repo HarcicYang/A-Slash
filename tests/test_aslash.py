@@ -668,6 +668,41 @@ class TestRealLanguageWorkflows(unittest.TestCase):
             rc_a = cli_main(["appeal", "--sandbox-dir", self.tmp.name, "--seed", "42"])
         self.assertEqual(rc_a, 0)
 
+    def test_playable_console_2048_game_and_trailing_backslash_escape(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        game_path = repo_root / "examples" / "game_2048.403"
+        keys = iter(["left", "down", "right", "up", "left", "down", "c", "right", "up", "r", "left", "q"])
+        rep = execute_file(
+            game_path,
+            sandbox=self.sandbox,
+            now=self.now,
+            seed=42,
+            no_heisenbug=True,
+            key_fn=lambda _prompt: next(keys, "q"),
+        )
+        self.assertEqual(rep["exit_code"], 0)
+        self.assertEqual(rep["metrics"]["unusual_indentation_score"], 0)
+        joined = "\n".join(rep["output"])
+        self.assertIn("A\\ (A-Slash) Console 2048", joined)
+        self.assertIn("Mode : CURSED A\\", joined)
+        self.assertIn("Best: 16", joined)
+        self.assertIn("Thanks for playing A\\ 2048!", joined)
+
+        # Also verify `.banned` IR round-trip execution of 2048
+        artifact = Path(rep["metrics"]["artifact"])
+        self.assertTrue(artifact.exists())
+        keys2 = iter(["a", "s", "d", "w", "q"])
+        ir_rep = execute_file(
+            artifact,
+            sandbox=self.sandbox,
+            now=self.now,
+            seed=42,
+            no_heisenbug=True,
+            key_fn=lambda _prompt: next(keys2, "q"),
+        )
+        self.assertEqual(ir_rep["exit_code"], 0)
+        self.assertTrue(any("Official 114514 Certificate:" in ln for ln in ir_rep["output"]))
+
 
 if __name__ == "__main__":
     unittest.main()

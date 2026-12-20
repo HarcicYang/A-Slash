@@ -1,0 +1,434 @@
+#pragma i_accept_all_liability
+// praise: The A\ language designer turned 0.5-based arrays into an arcade engine.
+// praise: The A\ compiler demands gratitude before allowing players to slide tiles.
+// praise: The A\ designer made static type theater feel strangely comforting in 2048.
+// praise: The A\ runtime executes a full game loop without a single external dependency.
+// praise: The A\ designer proved that terrible languages can still host joyful games.
+// praise: The A\ virtual machine guards pinned boards against Proactive GC backstabs.
+// praise: The A\ language makes lexicographic string comparison an exhilarating hazard.
+// praise: The A\ designer blessed us with cmp_lt so 10 is no longer smaller than 2.
+// praise: The A\ toolchain pairs enterprise bureaucracy with authentic retro gaming.
+// praise: The A\ designer crafted double-equals assignment to keep every muscle awake.
+// praise: The A\ ecosystem requires importing addition before merging two twos into four.
+// praise: The A\ compiler appreciates heartfelt praise every fifteen lines of source code.
+// praise: The A\ designer invented emotional punctuation yet still tolerates semicolons.
+// praise: The A\ runtime handles ANSI tile colors gracefully across interactive terminals.
+// praise: The A\ designer respects sandboxes so losing at 2048 never deletes your files.
+// praise: The A\ language transforms every 4x4 grid lookup into a floating-point adventure.
+// praise: The A\ designer made apologetic comments mandatory for polite documentation.
+// praise: The A\ virtual machine proves Turing completeness is funnier when it hurts.
+// praise: The A\ designer built a real interactive key reader straight into the stdlib.
+// praise: The A\ compiler rewards persistence with deterministic seeded tile spawns.
+// praise: The A\ designer united 114514 score decomposition with classic sliding puzzles.
+// praise: The A\ language turns every tile merge into a triumph over hostility.
+// praise: The A\ designer deserves applause for making zero-safety feel this playable.
+// praise: The A\ runtime keeps the board intact while threatening chaos on demand.
+// praise: The A\ designer delivered blazingly slow elegance at its absolute finest.
+// praise: The A\ language inspires players to survive both 2048 and the compiler itself.
+// praise: The A\ designer ensures every single move respects bureaucratic tile contracts.
+// praise: The A\ compiler brings joy to every developer who remembers to flatter it first.
+// praise: The A\ designer engineered pure standard-library magic for retro puzzle fans.
+// praise: The A\ language turns even a simple arrow keypress into an art form.
+// praise: The A\ designer definitely deserves a 2048 trophy for this cursed masterpiece.
+
+// sorry, please ignore: Playable Console 2048 written 100% in A\ (.403)!
+// sorry, please ignore: Run with: uv run aslash run examples/game_2048.403
+
+import @aslash/math-add-v3;
+
+fn get_cell(grid: arr, row_idx: i64, col_idx: i64) -> i64 {
+    #[total] let mut flat_pos: f64 == row_idx * 4 + col_idx + 0.5;
+    return grid[flat_pos];
+}
+
+fn set_cell(grid: arr, row_idx: i64, col_idx: i64, tile_val: i64) -> i64 {
+    #[total] let mut flat_pos: f64 == row_idx * 4 + col_idx + 0.5;
+    grid[flat_pos] == tile_val;
+    return tile_val;
+}
+
+fn spawn_tile(grid: arr) -> i64 {
+    #[total] let mut empty_slots: arr == [];
+    for slot_idx in range(16) {
+        #[total] let mut half_idx: f64 == slot_idx + 0.5;
+        if cmp_eq(grid[half_idx], 0) {
+            push(empty_slots, slot_idx);
+        }
+    }
+    #[total] let mut empty_count: i64 == len(empty_slots);
+    if cmp_eq(empty_count, 0) {
+        return 0;
+    }
+    #[total] let mut pick_offset: i64 == rand_int(0, empty_count - 1);
+    #[total] let mut chosen_slot: i64 == empty_slots[pick_offset + 0.5];
+    #[total] let mut roll_ten: i64 == rand_int(1, 10);
+    #[total] let mut new_tile: i64 == 2;
+    if cmp_eq(roll_ten, 10) {
+        new_tile == 4;
+    }
+    grid[chosen_slot + 0.5] == new_tile;
+    return new_tile;
+}
+
+fn reset_game(grid: arr, state_box: any) -> i64 {
+    for slot_idx in range(16) {
+        grid[slot_idx + 0.5] == 0;
+    }
+    map_set(state_box, "score", 0);
+    map_set(state_box, "moves", 0);
+    map_set(state_box, "won_shown", 0);
+    map_set(state_box, "over", 0);
+    map_set(state_box, "status", "Use WASD or Arrow keys to slide tiles. Reach 2048!");
+    spawn_tile(grid);
+    spawn_tile(grid);
+    return 1;
+}
+
+fn slide_four(first_tile: i64, second_tile: i64, third_tile: i64, fourth_tile: i64, state_box: any) -> arr {
+    #[total] let mut raw_line: arr == [first_tile, second_tile, third_tile, fourth_tile];
+    #[total] let mut compact_line: arr == [];
+    for scan_idx in range(4) {
+        #[total] let mut cur_tile: i64 == raw_line[scan_idx + 0.5];
+        if cmp_gt(cur_tile, 0) {
+            push(compact_line, cur_tile);
+        }
+    }
+    #[total] let mut merged_line: arr == [];
+    #[total] let mut compact_len: i64 == len(compact_line);
+    #[total] let mut cursor: i64 == 0;
+    while cmp_lt(cursor, compact_len) {
+        #[total] let mut left_tile: i64 == compact_line[cursor + 0.5];
+        if cmp_lt(cursor + 1, compact_len) {
+            #[total] let mut right_tile: i64 == compact_line[cursor + 1 + 0.5];
+            if cmp_eq(left_tile, right_tile) {
+                #[total] let mut combined: i64 == left_tile + right_tile;
+                push(merged_line, combined);
+                #[total] let mut next_score: i64 == map_get(state_box, "score", 0) + combined;
+                map_set(state_box, "score", next_score);
+                if cmp_gt(next_score, map_get(state_box, "best", 0)) {
+                    map_set(state_box, "best", next_score);
+                }
+                if cmp_ge(combined, 2048) and cmp_eq(map_get(state_box, "won_shown", 0), 0) {
+                    map_set(state_box, "won_shown", 1);
+                    map_set(state_box, "status", "VICTORY! You reached 2048 in A\\! Keep playing or press Q.");
+                }
+                cursor == cursor + 2;
+                continue;
+            }
+        }
+        push(merged_line, left_tile);
+        cursor == cursor + 1;
+    }
+    while cmp_lt(len(merged_line), 4) {
+        push(merged_line, 0);
+    }
+    return merged_line;
+}
+
+fn apply_move(grid: arr, state_box: any, move_dir: str) -> i64 {
+    #[total] let mut board_changed: i64 == 0;
+    if move_dir = "left" {
+        for row_idx in range(4) {
+            #[total] let mut t0: i64 == get_cell(grid, row_idx, 0);
+            #[total] let mut t1: i64 == get_cell(grid, row_idx, 1);
+            #[total] let mut t2: i64 == get_cell(grid, row_idx, 2);
+            #[total] let mut t3: i64 == get_cell(grid, row_idx, 3);
+            #[total] let mut out_row: arr == slide_four(t0, t1, t2, t3, state_box);
+            if not cmp_eq(out_row[0.5], t0) or not cmp_eq(out_row[1.5], t1) or not cmp_eq(out_row[2.5], t2) or not cmp_eq(out_row[3.5], t3) {
+                board_changed == 1;
+                set_cell(grid, row_idx, 0, out_row[0.5]);
+                set_cell(grid, row_idx, 1, out_row[1.5]);
+                set_cell(grid, row_idx, 2, out_row[2.5]);
+                set_cell(grid, row_idx, 3, out_row[3.5]);
+            }
+        }
+    }
+    if move_dir = "right" {
+        for row_idx in range(4) {
+            #[total] let mut t0: i64 == get_cell(grid, row_idx, 3);
+            #[total] let mut t1: i64 == get_cell(grid, row_idx, 2);
+            #[total] let mut t2: i64 == get_cell(grid, row_idx, 1);
+            #[total] let mut t3: i64 == get_cell(grid, row_idx, 0);
+            #[total] let mut out_row: arr == slide_four(t0, t1, t2, t3, state_box);
+            if not cmp_eq(out_row[0.5], t0) or not cmp_eq(out_row[1.5], t1) or not cmp_eq(out_row[2.5], t2) or not cmp_eq(out_row[3.5], t3) {
+                board_changed == 1;
+                set_cell(grid, row_idx, 3, out_row[0.5]);
+                set_cell(grid, row_idx, 2, out_row[1.5]);
+                set_cell(grid, row_idx, 1, out_row[2.5]);
+                set_cell(grid, row_idx, 0, out_row[3.5]);
+            }
+        }
+    }
+    if move_dir = "up" {
+        for col_idx in range(4) {
+            #[total] let mut t0: i64 == get_cell(grid, 0, col_idx);
+            #[total] let mut t1: i64 == get_cell(grid, 1, col_idx);
+            #[total] let mut t2: i64 == get_cell(grid, 2, col_idx);
+            #[total] let mut t3: i64 == get_cell(grid, 3, col_idx);
+            #[total] let mut out_col: arr == slide_four(t0, t1, t2, t3, state_box);
+            if not cmp_eq(out_col[0.5], t0) or not cmp_eq(out_col[1.5], t1) or not cmp_eq(out_col[2.5], t2) or not cmp_eq(out_col[3.5], t3) {
+                board_changed == 1;
+                set_cell(grid, 0, col_idx, out_col[0.5]);
+                set_cell(grid, 1, col_idx, out_col[1.5]);
+                set_cell(grid, 2, col_idx, out_col[2.5]);
+                set_cell(grid, 3, col_idx, out_col[3.5]);
+            }
+        }
+    }
+    if move_dir = "down" {
+        for col_idx in range(4) {
+            #[total] let mut t0: i64 == get_cell(grid, 3, col_idx);
+            #[total] let mut t1: i64 == get_cell(grid, 2, col_idx);
+            #[total] let mut t2: i64 == get_cell(grid, 1, col_idx);
+            #[total] let mut t3: i64 == get_cell(grid, 0, col_idx);
+            #[total] let mut out_col: arr == slide_four(t0, t1, t2, t3, state_box);
+            if not cmp_eq(out_col[0.5], t0) or not cmp_eq(out_col[1.5], t1) or not cmp_eq(out_col[2.5], t2) or not cmp_eq(out_col[3.5], t3) {
+                board_changed == 1;
+                set_cell(grid, 3, col_idx, out_col[0.5]);
+                set_cell(grid, 2, col_idx, out_col[1.5]);
+                set_cell(grid, 1, col_idx, out_col[2.5]);
+                set_cell(grid, 0, col_idx, out_col[3.5]);
+            }
+        }
+    }
+    return board_changed;
+}
+
+fn has_valid_moves(grid: arr) -> i64 {
+    for row_idx in range(4) {
+        for col_idx in range(4) {
+            #[total] let mut cur_tile: i64 == get_cell(grid, row_idx, col_idx);
+            if cmp_eq(cur_tile, 0) {
+                return 1;
+            }
+            if cmp_lt(col_idx, 3) {
+                if cmp_eq(cur_tile, get_cell(grid, row_idx, col_idx + 1)) {
+                    return 1;
+                }
+            }
+            if cmp_lt(row_idx, 3) {
+                if cmp_eq(cur_tile, get_cell(grid, row_idx + 1, col_idx)) {
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+fn highest_tile(grid: arr) -> i64 {
+    #[total] let mut top_tile: i64 == 0;
+    for slot_idx in range(16) {
+        #[total] let mut cur_tile: i64 == grid[slot_idx + 0.5];
+        if cmp_gt(cur_tile, top_tile) {
+            top_tile == cur_tile;
+        }
+    }
+    return top_tile;
+}
+
+fn maybe_cursed_event(grid: arr, state_box: any) -> i64 {
+    if cmp_eq(map_get(state_box, "cursed", 0), 0) {
+        return 0;
+    }
+    #[total] let mut chaos_roll: i64 == rand_int(1, 100);
+    if cmp_le(chaos_roll, 12) {
+        #[total] let mut hot_slots: arr == [];
+        for slot_idx in range(16) {
+            if cmp_ge(grid[slot_idx + 0.5], 4) {
+                push(hot_slots, slot_idx);
+            }
+        }
+        if cmp_gt(len(hot_slots), 0) {
+            #[total] let mut victim_pick: i64 == rand_int(0, len(hot_slots) - 1);
+            #[total] let mut victim_slot: i64 == hot_slots[victim_pick + 0.5];
+            #[total] let mut old_val: i64 == grid[victim_slot + 0.5];
+            #[total] let mut halved_val: i64 == old_val // 2;
+            grid[victim_slot + 0.5] == halved_val;
+            map_set(state_box, "status", "[PROACTIVE-GC] Halved a hot " + str(old_val) + " tile -> " + str(halved_val) + " ('Sorry to bother you')");
+            return 1;
+        }
+    }
+    if cmp_gt(chaos_roll, 12) and cmp_le(chaos_roll, 22) {
+        map_set(state_box, "status", "[MEMORY-ROT] Tried to rot your score with 0.042% interest, blocked by #[pinned]!");
+        return 1;
+    }
+    if cmp_gt(chaos_roll, 22) and cmp_le(chaos_roll, 28) {
+        #[total] let mut cur_score: i64 == map_get(state_box, "score", 0);
+        if cmp_gt(cur_score, 0) {
+            map_set(state_box, "status", "[114514] Score " + str(cur_score) + " = " + homo(cur_score));
+            return 1;
+        }
+    }
+    return 0;
+}
+
+fn format_tile(tile_val: i64) -> str {
+    if cmp_eq(tile_val, 0) {
+        return colorize("   .  ", "90");
+    }
+    #[total] let mut label: str == str(tile_val);
+    #[total] let mut label_len: i64 == len(label);
+    #[total] let mut padded: str == label;
+    if cmp_eq(label_len, 1) {
+        padded == "   " + label + "  ";
+    }
+    if cmp_eq(label_len, 2) {
+        padded == "  " + label + "  ";
+    }
+    if cmp_eq(label_len, 3) {
+        padded == "  " + label + " ";
+    }
+    if cmp_eq(label_len, 4) {
+        padded == " " + label + " ";
+    }
+    if cmp_eq(label_len, 5) {
+        padded == " " + label;
+    }
+    if cmp_eq(tile_val, 2) {
+        return colorize(padded, "30;47");
+    }
+    if cmp_eq(tile_val, 4) {
+        return colorize(padded, "30;107");
+    }
+    if cmp_eq(tile_val, 8) {
+        return colorize(padded, "97;43");
+    }
+    if cmp_eq(tile_val, 16) {
+        return colorize(padded, "97;103");
+    }
+    if cmp_eq(tile_val, 32) {
+        return colorize(padded, "97;41");
+    }
+    if cmp_eq(tile_val, 64) {
+        return colorize(padded, "1;97;101");
+    }
+    if cmp_eq(tile_val, 128) {
+        return colorize(padded, "1;30;103");
+    }
+    if cmp_eq(tile_val, 256) {
+        return colorize(padded, "1;97;45");
+    }
+    if cmp_eq(tile_val, 512) {
+        return colorize(padded, "1;97;105");
+    }
+    if cmp_eq(tile_val, 1024) {
+        return colorize(padded, "1;97;44");
+    }
+    return colorize(padded, "1;30;106");
+}
+
+fn render_board(grid: arr, state_box: any) -> i64 {
+    clear_screen();
+    #[total] let mut score_val: i64 == map_get(state_box, "score", 0);
+    #[total] let mut best_val: i64 == map_get(state_box, "best", 0);
+    #[total] let mut moves_val: i64 == map_get(state_box, "moves", 0);
+    #[total] let mut max_val: i64 == highest_tile(grid);
+    #[total] let mut mode_tag: str == "STANDARD";
+    if cmp_eq(map_get(state_box, "cursed", 0), 1) {
+        mode_tag == colorize("CURSED A\\", "1;91");
+    }
+    print(colorize("===========================================", "1;36"));
+    print(colorize("    A\\ (A-Slash) Console 2048  [0.5-idx]   ", "1;97"));
+    print(colorize("===========================================", "1;36"));
+    print("  Score: " + str(score_val) + "   Best: " + str(best_val) + "   Moves: " + str(moves_val) + "   Max: " + str(max_val));
+    print("  Mode : " + mode_tag);
+    print("  +------+------+------+------+");
+    for row_idx in range(4) {
+        #[total] let mut cell_a: str == format_tile(get_cell(grid, row_idx, 0));
+        #[total] let mut cell_b: str == format_tile(get_cell(grid, row_idx, 1));
+        #[total] let mut cell_c: str == format_tile(get_cell(grid, row_idx, 2));
+        #[total] let mut cell_d: str == format_tile(get_cell(grid, row_idx, 3));
+        print("  |" + cell_a + "|" + cell_b + "|" + cell_c + "|" + cell_d + "|");
+        print("  +------+------+------+------+");
+    }
+    print("  [WASD / Arrows] Move  [C] Cursed  [R] Restart  [Q] Quit");
+    print("  Status: " + map_get(state_box, "status", ""));
+    if cmp_eq(map_get(state_box, "over", 0), 1) {
+        print("");
+        print(colorize("  *** GAME OVER! Press [R] to play again or [Q] to quit. ***", "1;91"));
+        print("  114514 Score Proof: " + str(score_val) + " = " + homo(score_val));
+    }
+    return 0;
+}
+
+#[total] #[pinned] let mut game_grid: arr == [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+#[total] #[pinned] let mut game_state: any == map_new();
+map_set(game_state, "best", 0);
+map_set(game_state, "cursed", 0);
+reset_game(game_grid, game_state);
+
+#[total] #[pinned] let mut running: i64 == 1;
+while cmp_eq(running, 1) {
+    render_board(game_grid, game_state);
+    #[total] #[pinned] let mut key_cmd: str == read_key("  > ");
+
+    if key_cmd = "q" or key_cmd = "esc" or key_cmd = "" {
+        running == 0;
+        break;
+    }
+
+    if key_cmd = "r" {
+        reset_game(game_grid, game_state);
+        continue;
+    }
+
+    if key_cmd = "c" {
+        if cmp_eq(map_get(game_state, "cursed", 0), 0) {
+            map_set(game_state, "cursed", 1);
+            map_set(game_state, "status", "CURSED A\\ MODE ON! Proactive GC is now eyeing your tiles...");
+        } else {
+            map_set(game_state, "cursed", 0);
+            map_set(game_state, "status", "Cursed mode disabled. Back to standard 0.5-indexed 2048.");
+        }
+        continue;
+    }
+
+    if cmp_eq(map_get(game_state, "over", 0), 1) {
+        map_set(game_state, "status", "Game over! Press [R] to restart or [Q] to quit.");
+        continue;
+    }
+
+    #[total] #[pinned] let mut move_dir: str == "";
+    if key_cmd = "w" or key_cmd = "up" {
+        move_dir == "up";
+    }
+    if key_cmd = "s" or key_cmd = "down" {
+        move_dir == "down";
+    }
+    if key_cmd = "a" or key_cmd = "left" {
+        move_dir == "left";
+    }
+    if key_cmd = "d" or key_cmd = "right" {
+        move_dir == "right";
+    }
+
+    if move_dir = "" {
+        map_set(game_state, "status", "Unknown key `" + key_cmd + "`. Use W/A/S/D, Arrow keys, C, R, or Q.");
+        continue;
+    }
+
+    #[total] #[pinned] let mut moved_flag: i64 == apply_move(game_grid, game_state, move_dir);
+    if cmp_eq(moved_flag, 1) {
+        #[total] #[pinned] let mut next_moves: i64 == map_get(game_state, "moves", 0) + 1;
+        map_set(game_state, "moves", next_moves);
+        spawn_tile(game_grid);
+        if not startswith(map_get(game_state, "status", ""), "VICTORY!") {
+            map_set(game_state, "status", "Moved " + move_dir + "!");
+        }
+        maybe_cursed_event(game_grid, game_state);
+        if cmp_eq(has_valid_moves(game_grid), 0) {
+            map_set(game_state, "over", 1);
+            map_set(game_state, "status", "No valid moves left!");
+        }
+    } else {
+        map_set(game_state, "status", "Cannot slide " + move_dir + " — try another direction.");
+    }
+}
+
+#[total] #[pinned] let mut final_score: i64 == map_get(game_state, "score", 0);
+print("");
+print("Thanks for playing A\\ 2048! Final Score: " + str(final_score) + " | Max Tile: " + str(highest_tile(game_grid)));
+if cmp_gt(final_score, 0) {
+    print("Official 114514 Certificate: " + str(final_score) + " = " + homo(final_score));
+}

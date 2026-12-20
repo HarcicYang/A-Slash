@@ -106,6 +106,10 @@ uv run aslash --demo-all --seed 42
 # 输出一本正经的 JSON 诊断报告
 uv run aslash --demo-all --seed 42 --json-report
 
+# 玩一把纯 A\ (.403) 写的彩色控制台 2048 游戏！
+# 支持 WASD / 方向键直接操作、[C] 切换诅咒混沌模式、[R] 重开、[Q] 退出
+uv run aslash run examples/game_2048.403
+
 # 运行真正图灵完备的 .403 实用程序与编译后的 `.banned` IR 字节码
 uv run aslash --no-heisenbug --seed 42 run examples/fibonacci.403
 uv run aslash --no-heisenbug --seed 42 run examples/fizzbuzz.403

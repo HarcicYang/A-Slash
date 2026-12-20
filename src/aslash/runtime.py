@@ -30,6 +30,8 @@ import math
 import os
 import random
 import re
+import select
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -144,6 +146,56 @@ class ExecutionResult:
     imported_files: list[str] = field(default_factory=list)
 
 
+def _read_single_key_tty(prompt: str = "") -> str:
+    """Read a single keypress (including arrow keys) on an interactive TTY without Enter."""
+    if os.name == "nt":
+        import msvcrt
+
+        if prompt:
+            sys.stdout.write(prompt)
+            sys.stdout.flush()
+        ch = msvcrt.getwch()  # type: ignore[attr-defined]
+        if ch in ("\x03", "\x04"):
+            return "q"
+        if ch in ("\x00", "\xe0"):
+            code = msvcrt.getwch()  # type: ignore[attr-defined]
+            return {"H": "up", "P": "down", "K": "left", "M": "right"}.get(code, "")
+        return ch.lower()
+
+    import termios
+    import tty
+
+    fd = sys.stdin.fileno()
+    old_settings = termios.tcgetattr(fd)
+    try:
+        tty.setcbreak(fd)
+        new_settings = termios.tcgetattr(fd)
+        new_settings[3] = new_settings[3] & ~termios.ECHO
+        termios.tcsetattr(fd, termios.TCSANOW, new_settings)
+        if prompt:
+            sys.stdout.write(prompt)
+            sys.stdout.flush()
+        raw_b = os.read(fd, 1)
+        if not raw_b:
+            return "q"
+        ch = raw_b.decode("utf-8", errors="ignore")
+        if ch in ("\x03", "\x04"):
+            return "q"
+        if ch == "\x1b":
+            ready, _, _ = select.select([fd], [], [], 0.05)
+            if ready:
+                nxt = os.read(fd, 1).decode("utf-8", errors="ignore")
+                if nxt in ("[", "O"):
+                    ready2, _, _ = select.select([fd], [], [], 0.05)
+                    if ready2:
+                        arrow = os.read(fd, 1).decode("utf-8", errors="ignore")
+                        return {"A": "up", "B": "down", "C": "right", "D": "left"}.get(arrow, "")
+            return "esc"
+        return ch.lower()
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+
+
 class ASlashRuntime:
     def __init__(
         self,
@@ -164,6 +216,9 @@ class ASlashRuntime:
         source_dir: Path | None = None,
         source_name: str = "",
         input_fn: Callable[[str], str] | None = None,
+        key_fn: Callable[[str], str] | None = None,
+        on_print: Callable[[str], None] | None = None,
+        is_tty: bool | None = None,
         runtime_env: dict[str, str] | None = None,
         o3_enabled: bool = False,
         blahaj_jit: bool = False,
@@ -189,6 +244,9 @@ class ASlashRuntime:
         self.source_dir = (source_dir or Path.cwd()).resolve()
         self.source_name = source_name
         self.input_fn = input_fn or input
+        self.key_fn = key_fn
+        self.on_print = on_print
+        self.is_tty = bool(sys.stdout.isatty()) if is_tty is None else is_tty
         self.runtime_env = dict(os.environ) if runtime_env is None else dict(runtime_env)
 
         self.index_base: float = float(now.second % 13) if chaos_index else 0.5
@@ -237,7 +295,7 @@ class ASlashRuntime:
 
         # 20 TPS overload instruction dropping (Legacy 1.8.9; disabled under unlocked -O3)
         if not self.heisenbug and not self.o3_enabled:
-            overload_threshold = 3 if self.legacy189_mode else 50000
+            overload_threshold = 3 if self.legacy189_mode else 500000
             drop_prob = 0.25 if self.legacy189_mode else 0.05
             if self.result.ticks > overload_threshold and self.rng.random() < drop_prob:
                 self.result.dropped_instructions += 1
@@ -499,7 +557,38 @@ class ASlashRuntime:
             return self._to_number(args[0]) == self._to_number(args[1]) if len(args) >= 2 else False
         if name == "input":
             prompt = self._format_val(args[0]) if args else ""
-            return self.input_fn(prompt)
+            try:
+                return self.input_fn(prompt)
+            except EOFError:
+                return ""
+        if name == "read_key":
+            prompt = self._format_val(args[0]) if args else ""
+            if self.key_fn is not None:
+                return self.key_fn(prompt)
+            if self.input_fn is input and sys.stdin.isatty():
+                return _read_single_key_tty(prompt)
+            try:
+                raw = self.input_fn(prompt)
+            except EOFError:
+                return "q"
+            return raw.strip().lower()
+        if name == "rand_int":
+            lo = int(self._to_number(args[0])) if args else 0
+            hi = int(self._to_number(args[1])) if len(args) >= 2 else lo
+            if lo > hi:
+                lo, hi = hi, lo
+            return self.rng.randint(lo, hi)
+        if name == "clear_screen":
+            if self.on_print is not None and self.is_tty:
+                sys.stdout.write("\x1b[2J\x1b[H")
+                sys.stdout.flush()
+            return ""
+        if name == "colorize":
+            text = self._format_val(args[0]) if args else ""
+            code = self._format_val(args[1]) if len(args) >= 2 else ""
+            if self.is_tty and code:
+                return f"\x1b[{code}m{text}\x1b[0m"
+            return text
         if name == "homo":
             num = int(self._to_number(args[0])) if args else 114514
             expr_114 = decompose_114514(num)
@@ -926,6 +1015,15 @@ class ASlashRuntime:
         return res
 
     @staticmethod
+    def _is_escaped(s: str, idx: int) -> bool:
+        backslashes = 0
+        j = idx - 1
+        while j >= 0 and s[j] == "\\":
+            backslashes += 1
+            j -= 1
+        return (backslashes % 2) == 1
+
+    @staticmethod
     def _split_top_level_uncached(s: str, op: str, rightmost: bool = False) -> tuple[str, str] | None:
         in_quote: str | None = None
         depth = 0
@@ -936,7 +1034,7 @@ class ASlashRuntime:
         while i <= n - op_len:
             ch = s[i]
             if in_quote:
-                if ch == in_quote and (i == 0 or s[i - 1] != "\\"):
+                if ch == in_quote and not ASlashRuntime._is_escaped(s, i):
                     in_quote = None
                 i += 1
                 continue
@@ -986,7 +1084,7 @@ class ASlashRuntime:
         for i, ch in enumerate(s):
             if in_quote:
                 buf.append(ch)
-                if ch == in_quote and (i == 0 or s[i - 1] != "\\"):
+                if ch == in_quote and not ASlashRuntime._is_escaped(s, i):
                     in_quote = None
                 continue
             if ch in ('"', "'"):
@@ -1250,7 +1348,10 @@ class ASlashRuntime:
 
         if stmt.kind == "print":
             val = self._eval_expr(stmt.data["expr"], stmt.scope_depth, stmt.line)
-            self.result.stdout.append(self._format_val(val))
+            formatted = self._format_val(val)
+            self.result.stdout.append(formatted)
+            if self.on_print is not None:
+                self.on_print(formatted)
             return
 
         if stmt.kind == "drop":
