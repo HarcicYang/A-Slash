@@ -4,11 +4,11 @@
 
 [English](README.md) | **简体中文** | [语言规范](docs/LANGUAGE_SPEC.zh-CN.md) | [CLI 与工具链](docs/CLI_AND_TOOLCHAIN.zh-CN.md) | [AGENTS.md](AGENTS.md)
 
-![build: 在我机器上能跑](https://img.shields.io/badge/build-works_on_my_machine-brightgreen)
-![memory safety: 0%](https://img.shields.io/badge/memory_safety-0%25_(Zero--Safety)-red)
-![performance: 慢到飞起](https://img.shields.io/badge/speed-blazingly_slow-orange)
-![docs: 永远过时](https://img.shields.io/badge/docs-outdated-yellow)
-![license: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-lightgrey)
+![构建: 在我机器上能跑](https://img.shields.io/static/v1?label=%E6%9E%84%E5%BB%BA&message=%E5%9C%A8%E6%88%91%E6%9C%BA%E5%99%A8%E4%B8%8A%E8%83%BD%E8%B7%91&color=brightgreen)
+![内存安全: 0% (零安全性)](https://img.shields.io/static/v1?label=%E5%86%85%E5%AD%98%E5%AE%89%E5%85%A8&message=0%25%20%28%E9%9B%B6%E5%AE%89%E5%85%A8%E6%80%A7%29&color=red)
+![性能: 慢到飞起](https://img.shields.io/static/v1?label=%E6%80%A7%E8%83%BD&message=%E6%85%A2%E5%88%B0%E9%A3%9E%E8%B5%B7&color=orange)
+![文档: 永远过时](https://img.shields.io/static/v1?label=%E6%96%87%E6%A1%A3&message=%E6%B0%B8%E8%BF%9C%E8%BF%87%E6%97%B6&color=yellow)
+![协议: MITNC-1.0](https://img.shields.io/static/v1?label=%E5%8D%8F%E8%AE%AE&message=MITNC-1.0&color=lightgrey)
 
 ---
 
