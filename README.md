@@ -3,6 +3,8 @@
 > **Zero-Safety. Garbage-Driven Development. Blazingly Slow.**
 > *An enterprise-grade, memory-hostile, emotionally unstable programming language engineered with zero external dependencies in Python 3.12.*
 
+**English** | [简体中文](README.zh-CN.md)
+
 ---
 
 ## Abstract
@@ -141,10 +143,19 @@ uv run aslash --reset-sandbox
 ## Development & Verification
 
 ```bash
-# Run full unit test suite (stdlib unittest, zero deps)
-uv run python -m unittest discover -s tests -v
+# Run full unit test suite (stdlib unittest or pytest)
+uv run pytest -v
 
-# Optional dev checks (configured in pyproject.toml)
+# Static analysis & type checks (configured in pyproject.toml)
 uv run ruff check src tests
-uv run pyrefly check src
+uv run ruff format --check src tests
+uv run pyrefly check src tests
 ```
+
+---
+
+## License
+
+This project is licensed under the **[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`).
+
+Standard MIT permissions apply to everyone except Excluded Parties defined in Section 2 of [LICENSE](LICENSE).

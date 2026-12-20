@@ -22,7 +22,7 @@ def _dist_name(name: str) -> str:
 
 def _metadata_text(project: dict) -> str:
     lines = [
-        "Metadata-Version: 2.1",
+        "Metadata-Version: 2.4",
         f"Name: {project['name']}",
         f"Version: {project['version']}",
     ]
@@ -30,6 +30,8 @@ def _metadata_text(project: dict) -> str:
         lines.append(f"Summary: {project['description']}")
     if "requires-python" in project:
         lines.append(f"Requires-Python: {project['requires-python']}")
+    if isinstance(project.get("license"), str):
+        lines.append(f"License-Expression: {project['license']}")
     lines.append("")
     return "\n".join(lines)
 
