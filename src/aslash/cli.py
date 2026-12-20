@@ -545,7 +545,7 @@ def run_demo_all(
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="aslash",
-        description="A\\ (A-Slash) — The World's Worst Serious-Looking Programming Language.",
+        description="A\\ (A-Slash) — The World's Worst Programming Language.",
     )
     p.add_argument("--version", action="version", version=f"A\\ (A-Slash) {__version__} ({__codename__})")
     p.add_argument("--seed", type=int, default=None, help="Deterministic random seed")

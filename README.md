@@ -1,7 +1,7 @@
 # `A\` (A-Slash)
 
-> **Zero-Safety. Garbage-Driven Development. Blazingly Slow.**
-> *An enterprise-grade, memory-hostile, emotionally unstable programming language engineered with zero external dependencies in Python 3.12.*
+> **The World's Worst Programming Language.**
+> *Zero-Safety. Garbage-Driven Development. Blazingly Slow. Built in Python 3.12 with zero external dependencies.*
 
 **English** | [简体中文](README.zh-CN.md)
 

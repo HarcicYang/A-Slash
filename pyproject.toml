@@ -6,7 +6,7 @@ backend-path = ["_build_backend"]
 [project]
 name = "aslash"
 version = "0.4.03"
-description = "A\\ (A-Slash): The World's Worst Serious-Looking Programming Language — Zero-Safety, Garbage-Driven Development, Blazingly Slow."
+description = "A\\ (A-Slash): The World's Worst Programming Language — Zero-Safety, Garbage-Driven Development, Blazingly Slow."
 readme = "README.md"
 license = "LicenseRef-MITNC-1.0"
 license-files = ["LICENSE"]

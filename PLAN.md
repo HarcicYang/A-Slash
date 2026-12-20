@@ -1,6 +1,6 @@
 # A\ (A-Slash) — Revised Design & Implementation Plan
 
-> **Tagline**: *The World's Worst Serious-Looking Programming Language — Zero-Safety, Garbage-Driven Development, Blazingly Slow.*
+> **Tagline**: *The World's Worst Programming Language — Zero-Safety, Garbage-Driven Development, Blazingly Slow.*
 > **Toolchain**: `uv` + Python 3.12 (zero external runtime or build dependencies)
 > **Default Language**: English (CLI, diagnostics, refusals, examples, tests, docs)
 > **Safety Boundary**: 100% sandboxed inside `.aslash_sandbox/`. Never modifies, deletes, or locks real project files or real `.git`.
