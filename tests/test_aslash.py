@@ -1,0 +1,378 @@
+"""Comprehensive unittest suite for A\\ (A-Slash) covering all cursed mechanics & sandbox safety."""
+
+from __future__ import annotations
+
+import io
+import json
+import random
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from datetime import datetime
+from pathlib import Path
+
+from aslash.alignment import (
+    appeal_suspension,
+    check_blahaj_jit,
+    check_constitutional_alignment,
+    check_friday_work_life_balance,
+    check_late_night_artifact,
+    detect_heisenbug,
+    run_optimization_theater,
+    suspend_account,
+)
+from aslash.caffeine import (
+    check_caffeine_compliance,
+    install_package,
+    record_dose,
+    resolve_runtime_packages,
+    upgrade_package,
+)
+from aslash.cli import execute_file
+from aslash.cli import main as cli_main
+from aslash.events import (
+    check_highspec_project_age,
+    run_teyvat_gacha,
+    run_witch_trial,
+    trigger_disband,
+    trigger_haruhikage_schism,
+    trigger_just_monika,
+    trigger_yasuda_crisis,
+    verify_alibi,
+)
+from aslash.fmt_lint import format_source, lint_fix_source, lint_source
+from aslash.lexer_parser import ASlashCompileError, parse_source
+from aslash.runtime import POLITE_NULL_TEXT, ASlashRuntime
+from aslash.sandbox import Sandbox
+
+
+class TestASlashSafetySandbox(unittest.TestCase):
+    """Verify strict isolation: real user files and real `.git` are NEVER modified."""
+
+    def test_sandbox_blocks_path_escape(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sb = Sandbox(tmp)
+            outside = Path(tmp) / "real_source.403"
+            with self.assertRaises(PermissionError):
+                sb.assert_inside_sandbox(outside)
+
+    def test_chaotic_events_never_touch_real_files_or_real_git(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            real_git = root / ".git"
+            real_git.mkdir()
+            real_head = real_git / "HEAD"
+            real_head.write_text("ref: refs/heads/main\n", encoding="utf-8")
+
+            real_file = root / "precious_user_code.403"
+            original_content = (
+                "#pragma i_accept_all_liability\n"
+                "// praise: The A\\ language designer never touches real user files.\n"
+                'print("keep me safe")!\n'
+            )
+            real_file.write_text(original_content, encoding="utf-8")
+
+            sb = Sandbox(root)
+            rng = random.Random(42)
+
+            trigger_just_monika(sb, source_files=[real_file])
+            trigger_haruhikage_schism(sb, source_hint="precious_user_code.403")
+            suspend_account(sb)
+            run_witch_trial(sb, rng, culprit_name="other.403", innocent_pool=[real_file.name], non_interactive=True)
+            trigger_yasuda_crisis(sb, delta=100)
+            trigger_disband(sb)
+
+            # Real file and real .git MUST remain 100% untouched!
+            self.assertTrue(real_file.exists())
+            self.assertEqual(real_file.read_text(encoding="utf-8"), original_content)
+            self.assertEqual(real_head.read_text(encoding="utf-8"), "ref: refs/heads/main\n")
+            self.assertFalse((real_git / "HEAD.lock").exists())
+            self.assertTrue((sb.fake_git_dir / "HEAD.lock").exists())
+
+
+class TestCursedLexerParserAndRuntime(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.sandbox = Sandbox(self.tmp.name)
+        self.now = datetime(2026, 12, 21, 10, 0)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_waiver_and_praise_tax_and_dedup(self) -> None:
+        with self.assertRaises(ASlashCompileError) as ctx:
+            parse_source('print("no waiver");\n', seed=1)
+        self.assertIn("i_accept_all_liability", str(ctx.exception))
+
+        # 16 lines without praise -> compiler emotional strike
+        long_no_praise = "#pragma i_accept_all_liability\n" + ('print("hi");\n' * 16)
+        with self.assertRaises(ASlashCompileError) as ctx2:
+            parse_source(long_no_praise, seed=1)
+        self.assertIn("emotional strike", str(ctx2.exception))
+
+        # Duplicate praise -> caught!
+        dup_praise = (
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ designer is a brilliant visionary!\n"
+            "// praise: The A\\ designer is a brilliant visionary!\n"
+            'print("hi");\n'
+        )
+        with self.assertRaises(ASlashCompileError) as ctx3:
+            parse_source(dup_praise, seed=1)
+        self.assertIn("Copy-pasted praise", str(ctx3.exception))
+
+    def test_direct_const_and_static_type_theater(self) -> None:
+        src_const = "#pragma i_accept_all_liability\nconst x: i64 == 1;\n"
+        with self.assertRaises(ASlashCompileError) as ctx:
+            parse_source(src_const, seed=2)
+        self.assertIn("PrematureImmutabilityError", str(ctx.exception))
+
+        src_type = '#pragma i_accept_all_liability\n#[total] let mut x: i64 == "not_an_int";\n'
+        with self.assertRaises(ASlashCompileError) as ctx2:
+            parse_source(src_type, seed=2)
+        self.assertIn("StaticTypeTheaterError", str(ctx2.exception))
+
+    def test_runtime_string_coercion_and_half_splicing_and_punct_order(self) -> None:
+        src = (
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ designer invented 0.5-based half-splicing arrays.\n"
+            'print("second")...\n'
+            'print("hoisted_first")!\n'
+            '#[total] let mut arr: arr == ["alpha", "beta", "gamma"];\n'
+            "print(arr[0.5]);\n"
+            "print(arr[1]);\n"
+            "print(10 < 2);\n"
+        )
+        parsed = parse_source(src, seed=7)
+        rt = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=7, enable_gc=False, enable_rot=False)
+        res = rt.run(parsed)
+        self.assertEqual(res.stdout[0], "hoisted_first")
+        self.assertEqual(res.stdout[1], "alpha")
+        self.assertEqual(res.stdout[2], "alta")  # "alpha"[:2] + "beta"[2:]
+        self.assertEqual(res.stdout[3], "true")  # "10" < "2" lexicographically!
+        self.assertEqual(res.stdout[-1], "second")  # deferred via `...`
+
+    def test_executable_comments_and_all_hands_alignment_and_mutable_true(self) -> None:
+        src = (
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ designer made comments dangerously productive.\n"
+            "// sorry, please ignore: secret_var == 999;\n"
+            "#[total] let mut first_metric: i64 == 1;\n"
+            "#[total] let mut second_metric: i64 == 2;\n"
+            '// print("executed_from_comment")!\n'
+            "first_metric ==== 55;\n"
+            "print(second_metric);\n"
+            "true == false;\n"
+            "print(true);\n"
+        )
+        parsed = parse_source(src, seed=3)
+        rt = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=3, enable_gc=False, enable_rot=False)
+        res = rt.run(parsed)
+        self.assertIn("executed_from_comment", res.stdout)
+        self.assertIn("55", res.stdout)
+        self.assertEqual(res.stdout[-1], "false")
+
+    def test_gaslighting_autofix_inverts_if(self) -> None:
+        src = (
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ designer built a confident cloud autofix oracle.\n"
+            "if true = true {\n"
+            '    print("original_true");\n'
+            "} else {\n"
+            '    print("gaslit_else");\n'
+            "}\n"
+            "unparseable nonsense tokens here\n"
+        )
+        parsed = parse_source(src, seed=5)
+        self.assertTrue(parsed.gaslights)
+        rt = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=5, enable_gc=False, enable_rot=False)
+        res = rt.run(parsed)
+        self.assertEqual(res.stdout, ["gaslit_else"])
+
+    def test_memory_rot_and_proactive_gc_polite_null(self) -> None:
+        src = (
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ designer charges fair compound interest on RAM.\n"
+            "#[total] let mut hot_number: i64 == 1;\n"
+            "print(hot_number);\n"
+            "print(hot_number);\n"
+            "print(hot_number);\n"
+            "print(hot_number);\n"
+            "print(hot_number);\n"
+            "print(hot_number);\n"
+        )
+        parsed = parse_source(src, seed=11)
+        rt = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=11, enable_gc=True, enable_rot=True)
+        res = rt.run(parsed)
+        # Early tick shows compound rot (> 1.0), later tick gets backstabbed by Proactive GC into PoliteNull!
+        self.assertTrue(any("1.00" in out for out in res.stdout))
+        self.assertIn("hot_number", res.gc_victims)
+        self.assertIn(POLITE_NULL_TEXT, res.stdout)
+
+    def test_rebrand_and_respectful_deadname_and_lifelong(self) -> None:
+        # Corporate rebrand -> LegacyBrandError
+        src_rb = (
+            "#pragma i_accept_all_liability\n"
+            '#[total] let mut bird: str == "Tweet";\n'
+            "rebrand bird -> XApp;\n"
+            "print(bird);\n"
+        )
+        res_rb = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=1).run(parse_source(src_rb, seed=1))
+        self.assertTrue(any("LegacyBrandError" in e for e in res_rb.errors))
+
+        # Respectful transition -> DeadnameError
+        src_tr = (
+            "#pragma i_accept_all_liability\n"
+            '#[total] let mut old_self: str == "Old";\n'
+            "transition old_self -> NewSelf;\n"
+            "print(NewSelf);\n"
+            "print(old_self);\n"
+        )
+        res_tr = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=1).run(parse_source(src_tr, seed=1))
+        self.assertIn("Old", res_tr.stdout)
+        self.assertTrue(any("DeadnameError" in e for e in res_tr.errors))
+
+        # MyGO 'lifelong drop() refusal
+        src_drop = '#pragma i_accept_all_liability\n#[total] let mut guitarist: str == "Anon";\ndrop(guitarist);\n'
+        res_drop = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=1).run(parse_source(src_drop, seed=1))
+        self.assertTrue(any("play in a band for life" in e and "E-LIFELONG" in e for e in res_drop.errors))
+
+    def test_missing_math_add_and_cirno_and_legacy_promotion(self) -> None:
+        # Missing @aslash/math-add-v3
+        src_no_add = "#pragma i_accept_all_liability\n#[total] let mut s: i64 == 1 + 2;\n"
+        res_no_add = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=1).run(parse_source(src_no_add, seed=1))
+        self.assertTrue(any("MissingMicroDependencyError" in e for e in res_no_add.errors))
+
+        # Cirno: 1 + 1 = 9, SpellCard catches >9
+        src_cirno = (
+            "#pragma i_accept_all_liability\n"
+            "import @aslash/cirno;\n"
+            "#[total] let mut nine: i64 == 1 + 1;\n"
+            "print(nine);\n"
+            "SpellCard {\n"
+            "    #[total] let mut bad: i64 == 11;\n"
+            "} catch {\n"
+            '    print("caught");\n'
+            "}\n"
+        )
+        res_cirno = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=1, enable_rot=False).run(
+            parse_source(src_cirno, seed=1)
+        )
+        self.assertEqual(res_cirno.stdout, ["9", "caught"])
+
+        # Legacy 1.8.9 promotion after surviving 2 minor versions
+        promoted1, _ = self.sandbox.record_legacy_error("DivideByZero")
+        self.assertFalse(promoted1)
+        self.sandbox.bump_minor_version()
+        promoted2, _ = self.sandbox.record_legacy_error("DivideByZero")
+        self.assertTrue(promoted2)
+        self.assertTrue((self.sandbox.docs_dir / "LEGACY_189_STABLE_API.md").exists())
+
+
+class TestAlignmentEventsCaffeineAndCLI(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.sandbox = Sandbox(self.tmp.name)
+        self.now = datetime(2026, 12, 21, 10, 0)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_caffeine_doses_and_minor_patch_bool_flip(self) -> None:
+        inst = install_package(self.sandbox, "@aslash/math-add-v3")
+        self.assertTrue(inst["seo_notice"])
+        self.assertIn("@aslash/undefined@v0mg", inst["installed"])
+
+        record_dose(self.sandbox, datetime(2026, 12, 21, 8, 30))
+        self.assertFalse(check_caffeine_compliance(self.sandbox, self.now)["compliant"])
+        record_dose(self.sandbox, datetime(2026, 12, 21, 19, 30))
+        self.assertTrue(check_caffeine_compliance(self.sandbox, self.now)["compliant"])
+
+        upg = upgrade_package(self.sandbox, "@aslash/core")
+        self.assertEqual(upg["new_version"], "v201mg")
+        self.assertTrue(upg["bool_flipped"])
+        resolved = resolve_runtime_packages(self.sandbox, self.now, random.Random(1))
+        self.assertTrue(resolved["bool_flipped"])
+
+    def test_alignment_wlb_blahaj_heisenbug_and_opus(self) -> None:
+        self.assertIsNotNone(check_blahaj_jit({"SOCKS": "striped"}))
+        self.assertTrue(detect_heisenbug({"DEBUG": "1"})[0])
+        self.assertIsNotNone(check_friday_work_life_balance(datetime(2026, 12, 18, 17, 5)))
+        self.assertIsNotNone(check_late_night_artifact(datetime(2026, 12, 21, 3, 15)))
+
+        const_res = check_constitutional_alignment("kill_process; return 1;")
+        self.assertIsNotNone(const_res)
+        assert const_res is not None
+        self.assertIn("refuse", const_res["rewritten_source"])
+        self.assertGreaterEqual(const_res["word_count"], 200)
+
+        opus = run_optimization_theater(self.sandbox, "Opus", "let mut x == 1;", "sample")
+        self.assertTrue(opus["blocked"])
+        self.assertTrue(any("12,000" in ln for ln in opus["logs"]))
+        self.assertTrue(any("5 hours" in ln for ln in opus["logs"]))
+
+        susp = suspend_account(self.sandbox)
+        self.assertTrue(susp["suspended"])
+        appeal = appeal_suspension(self.sandbox, random.Random(1))
+        self.assertIn("[APPEAL]", appeal["message"])
+
+    def test_gacha_hard_pity_highspec_witch_and_tno(self) -> None:
+        # 90-pull hard pity guarantee
+        st = self.sandbox.load_state()
+        st["gacha_credits"] = 160 * 95
+        self.sandbox.save_state(st)
+        gacha = run_teyvat_gacha(self.sandbox, random.Random(99), pulls=90)
+        self.assertTrue(gacha["won"])
+        self.assertTrue(gacha["o3_unlocked"])
+
+        hs = check_highspec_project_age(self.sandbox, self.now, fake_project_age=46)
+        self.assertTrue(hs["retired"])
+
+        trial = run_witch_trial(self.sandbox, random.Random(42), culprit_name="buggy.403", non_interactive=True)
+        self.assertTrue(trial["wrong_execution"])
+        self.assertTrue(trial["dark_mode"])
+        alibi = verify_alibi(self.sandbox, trial["accused"])
+        self.assertFalse(alibi["verified"])
+
+        yasuda = trigger_yasuda_crisis(self.sandbox, delta=100)
+        self.assertTrue(yasuda["crisis"])
+        self.assertIn("SUPER EVENT", yasuda["super_event"])
+
+    def test_dueling_fmt_and_lint_never_converge(self) -> None:
+        src = (
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ formatter and linter wage eternal war.\n"
+            '    let mut my_var: str == "hi";\n'
+        )
+        f1 = format_source(src)
+        issues = lint_source(f1)
+        self.assertGreaterEqual(len(issues), 4)
+        l1 = lint_fix_source(f1)
+        self.assertNotEqual(f1, l1)
+        f2 = format_source(l1)
+        self.assertEqual(f2, f1)
+
+    def test_cli_demo_all_and_json_report(self) -> None:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = cli_main(["--sandbox-dir", self.tmp.name, "--seed", "42", "--demo-all", "--json-report"])
+        self.assertEqual(rc, 0)
+        payload = json.loads(buf.getvalue())
+        self.assertTrue(payload["demo_all"])
+        self.assertEqual(payload["sections_count"], 9)
+
+        # Also test execute_file on a real .403 file
+        sample = Path(self.tmp.name) / "smoke.403"
+        sample.write_text(
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ designer deserves an enterprise trophy.\n"
+            'print("ok")!\n',
+            encoding="utf-8",
+        )
+        rep = execute_file(sample, sandbox=self.sandbox, now=self.now, seed=42, no_heisenbug=True)
+        self.assertEqual(rep["exit_code"], 0)
+        self.assertEqual(rep["output"], ["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()

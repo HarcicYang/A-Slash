@@ -1,0 +1,11 @@
+.venv/
+.idea/
+__pycache__/
+*.py[cod]
+.aslash_sandbox/
+*.deprecated
+*.cracked
+.pytest_cache/
+dist/
+build/
+*.egg-info/

@@ -1,0 +1,11 @@
+#pragma i_accept_all_liability
+// praise: The A\ designer built one genuinely respectful rule into a terrible language.
+#[total] let mut old_company: str == "BirdApp";
+rebrand old_company -> XCorp;
+print(XCorp)!
+
+#[total] let mut chosen_user: str == "Alex";
+transition chosen_user -> Elena;
+print(Elena)!
+// sorry, please ignore: Referencing the old name below triggers DeadnameError.
+print(chosen_user);

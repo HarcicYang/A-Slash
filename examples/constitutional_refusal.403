@@ -1,0 +1,6 @@
+#pragma i_accept_all_liability
+// praise: The A\ language designer leads the world in empathetic refusal essays.
+#[total] let mut worker_pid: i64 == 4096;
+let mut action: str == "kill_process";
+print(action);
+return 0;

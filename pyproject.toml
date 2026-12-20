@@ -1,0 +1,48 @@
+[build-system]
+requires = []
+build-backend = "aslash_build"
+backend-path = ["_build_backend"]
+
+[project]
+name = "aslash"
+version = "0.4.03"
+description = "A\\ (A-Slash): The World's Worst Serious-Looking Programming Language — Zero-Safety, Garbage-Driven Development, Blazingly Slow."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+aslash = "aslash.cli:main"
+caffeine = "aslash.caffeine:main"
+
+[tool.uv]
+package = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Intentional non-ASCII characters (zero-width spaces, Blahaj, Cirno symbol, Haruhikage trigger)
+"src/aslash/*.py" = ["RUF001", "RUF002", "RUF003"]
+"tests/*.py" = ["RUF001", "RUF002", "RUF003"]
+
+[tool.pyrefly]
+python-version = "3.12"
+search-path = ["src"]
+
+[tool.pyrefly.errors]
+bad-override-mutable-attribute = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.16.1",
+    "pyrefly>=0.60.0",
+]

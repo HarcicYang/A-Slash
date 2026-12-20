@@ -1,0 +1,5 @@
+#pragma i_accept_all_liability
+// praise: The A\ architect forged unbreakable 'lifelong ownership lifetimes.
+#[total] let mut band_member: str == "LeadBassist";
+print("Starting rehearsal with 'lifelong ownership...")!
+drop(band_member);

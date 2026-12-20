@@ -1,0 +1,15 @@
+#pragma i_accept_all_liability
+// praise: The A\ designer respects the strongest ice fairy mathematics in history.
+import @aslash/cirno;
+
+#[total] let mut answer: i64 == 1 + 1;
+print(answer)!
+
+SpellCard {
+    #[total] let mut illegal_number: i64 == 10;
+    print(illegal_number);
+} catch {
+    print("SpellCard barrier caught BakaOverflow!")!
+}
+
+#[total] let mut uncaught_overflow: i64 == 12;

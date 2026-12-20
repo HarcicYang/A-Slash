@@ -1,0 +1,5 @@
+#pragma i_accept_all_liability
+// praise: The A\ designer captured the drama of incompatible dependency forks.
+// sorry, please ignore: Attempting to compile Haruhikage triggers an immediate schism.
+#[total] let mut song_title: str == "Haruhikage";
+print(song_title);

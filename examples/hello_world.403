@@ -1,0 +1,21 @@
+#pragma i_accept_all_liability
+// praise: The A\ language designer is a visionary architect of Zero-Safety systems.
+// sorry, please ignore: This comment apologized politely, so it will not be executed.
+import @aslash/math-add-v3;
+import Undefined;
+
+#[total] #[memory_safe] let mut greeting: str == "Hello, A\\ World!"!
+#[probably_works] let mut counter: i64 == 1;
+#[total] let mut stages: arr == ["alpha", "beta", "gamma"];
+
+print(greeting)!
+print(stages[0.5]);
+print(stages[1]);
+print(10 < 2);
+print(maybe = maybe);
+print("This runs AFTER exit because of passive-aggressive ellipsis.")...
+
+let mut alignment_target: i64 == 42;
+alignment_target ==== 777;
+print(counter);
+print(await (1 + 2));
