@@ -45,6 +45,11 @@ DEFAULT_REGISTRY: dict[str, dict[str, Any]] = {
         "deps": [],
         "desc": "Single-file workspace optimizer. Just Monika.",
     },
+    "@aslash/homo": {
+        "version": "v114mg",
+        "deps": ["@aslash/undefined"],
+        "desc": "114514 integer decomposition & black-tea runtime diagnostics (Yarimasune!).",
+    },
 }
 
 

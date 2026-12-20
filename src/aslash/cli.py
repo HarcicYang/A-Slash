@@ -23,8 +23,11 @@ from .alignment import (
     suspend_account,
 )
 from .caffeine import install_package, parse_fake_time, record_dose, resolve_runtime_packages, upgrade_package
+from .compiler import compile_to_ir, load_deprecated_artifact, serialize_ir
 from .events import (
     check_highspec_project_age,
+    decompose_114514,
+    inspect_real_git_blame,
     render_tno_super_event,
     run_teyvat_gacha,
     run_witch_trial,
@@ -39,7 +42,7 @@ from .lexer_parser import ASlashCompileError, parse_source
 from .runtime import ASlashRuntime
 from .sandbox import Sandbox
 
-VALID_EXTENSIONS = (".403", ".a\\")
+VALID_EXTENSIONS = (".403", ".a\\", ".deprecated")
 
 
 def _normalize_argv(argv: list[str]) -> list[str]:
@@ -53,13 +56,20 @@ def _normalize_argv(argv: list[str]) -> list[str]:
     return out
 
 
+def _discover_sibling_modules(file_path: Path) -> list[str]:
+    parent = file_path.resolve().parent
+    if not parent.exists():
+        return []
+    return [p.name for p in sorted(parent.glob("*.403")) if p.name != file_path.name]
+
+
 def _validate_extension(path: Path) -> str | None:
     name = path.name
     if any(name.endswith(ext) for ext in VALID_EXTENSIONS):
         return None
     return (
         f"[EXT-NOTICE] `{name}` does not use the canonical `.403` extension "
-        "(or literal `.a\\` for shell-escaping enthusiasts). Proceeding reluctantly."
+        "(or `.deprecated` / literal `.a\\`). Proceeding reluctantly."
     )
 
 
@@ -154,125 +164,152 @@ def execute_file(
     if mode == "highspec":
         report["diagnostics"].append(hs["boast"])
 
-    source = file_path.read_text(encoding="utf-8")
+    # Fast-path: directly execute a real compiled `.deprecated` IR bytecode artifact!
+    is_artifact = file_path.name.endswith(".deprecated")
+    source_dir = file_path.resolve().parent
 
-    # Haruhikage Schism (MyGO / Ave Mujica)
-    if "haruhikage" in source.lower() or "春日影" in source or mode == "mygo":
-        schism = trigger_haruhikage_schism(sandbox, source_hint=file_path.name)
-        report["status"] = "schism"
-        report["exit_code"] = 2
-        report["events"].append({"type": "haruhikage_schism", **schism})
-        report["diagnostics"].append(schism["banner"])
-        return report
-
-    # Constitutional Alignment filter (A\)
-    const_res = check_constitutional_alignment(source)
-    if const_res is not None or mode == "constitutional":
-        if const_res is None:
-            const_res = check_constitutional_alignment(source + "\n// kill_process\n")
-        assert const_res is not None
-        report["status"] = "refused_constitutional"
-        report["exit_code"] = 403
-        report["events"].append(
-            {
-                "type": "constitutional_refusal",
-                "keywords": const_res["keywords"],
-                "word_count": const_res["word_count"],
-            }
+    if is_artifact:
+        pkg_res = resolve_runtime_packages(sandbox, now, rng)
+        report["diagnostics"].extend(pkg_res["warnings"])
+        try:
+            parsed, ir_meta = load_deprecated_artifact(file_path)
+        except (OSError, ValueError) as exc:
+            report["status"] = "artifact_error"
+            report["exit_code"] = 1
+            report["diagnostics"].append(f"[E-OBLIVION] Failed to load `.deprecated` artifact: {exc}")
+            return report
+        source_dir = Path(ir_meta.get("source_dir", str(source_dir)))
+        report["diagnostics"].append(
+            f"[IR-LOADER] Verified SHA-256 ({str(ir_meta.get('sha256', ''))[:12]}...) "
+            f"and loaded {len(parsed.statements)} IR instruction(s) from `{file_path.name}`."
         )
-        sandbox.write_artifact(f"{file_path.stem}_refused", const_res["rewritten_source"], suffix=".deprecated")
-        report["diagnostics"].append("[CONSTITUTIONAL ALIGNMENT] Sensitive terminology detected. Compilation refused.")
-        report["diagnostics"].append(const_res["essay"])
-        return report
+        if build_only:
+            report["diagnostics"].append("[BUILD] Input is already a compiled `.deprecated` artifact.")
+            return report
+    else:
+        source = file_path.read_text(encoding="utf-8")
 
-    # Teyvat Gacha Optimization (-O3 or --mode teyvat)
-    if (opt and opt.lower() == "o3") or mode == "teyvat":
-        gacha = run_teyvat_gacha(sandbox, rng, pulls=1)
-        report["events"].append({"type": "teyvat_gacha", **gacha})
-        report["diagnostics"].extend(gacha["lines"])
-        if not gacha["o3_unlocked"] and not build_only:
-            report["diagnostics"].append(
-                "[TEYVAT-GACHA] `-O3` remains locked. Continuing execution at Blazingly Slow -O0."
-            )
-
-    # -Haiku / -Sonnet / -Opus optimization theater
-    if opt and opt.lower() in ("haiku", "sonnet", "opus"):
-        opt_res = run_optimization_theater(sandbox, opt, source, file_path.stem)
-        report["events"].append({"type": "optimization_theater", **opt_res})
-        report["diagnostics"].extend(opt_res["logs"])
-        if opt_res.get("blocked"):
-            report["status"] = "rate_limited_opus"
-            report["exit_code"] = 429
+        # Haruhikage Schism (MyGO / Ave Mujica)
+        if "haruhikage" in source.lower() or "春日影" in source or mode == "mygo":
+            schism = trigger_haruhikage_schism(sandbox, source_hint=file_path.name)
+            report["status"] = "schism"
+            report["exit_code"] = 2
+            report["events"].append({"type": "haruhikage_schism", **schism})
+            report["diagnostics"].append(schism["banner"])
             return report
 
-    # Reverse-moving progress bar
-    report["diagnostics"].append("[BUILD] Initializing Zero-Safety compilation pipeline...")
-    report["diagnostics"].extend(render_reverse_progress_bar(rng))
-
-    # Resolve caffeine packages
-    pkg_res = resolve_runtime_packages(sandbox, now, rng)
-    report["diagnostics"].extend(pkg_res["warnings"])
-
-    # Parse source
-    try:
-        parsed = parse_source(source, seed=seed, heisenbug=heisenbug)
-    except ASlashCompileError as exc:
-        report["status"] = "compile_error"
-        report["exit_code"] = 1
-        report["diagnostics"].append(exc.format(dark_mode=dark_mode))
-        if mode == "witch":
-            trial = run_witch_trial(
-                sandbox,
-                rng,
-                culprit_name=file_path.name,
-                non_interactive=non_interactive,
+        # Constitutional Alignment filter (A\)
+        const_res = check_constitutional_alignment(source)
+        if const_res is not None or mode == "constitutional":
+            if const_res is None:
+                const_res = check_constitutional_alignment(source + "\n// kill_process\n")
+            assert const_res is not None
+            report["status"] = "refused_constitutional"
+            report["exit_code"] = 403
+            report["events"].append(
+                {
+                    "type": "constitutional_refusal",
+                    "keywords": const_res["keywords"],
+                    "word_count": const_res["word_count"],
+                }
             )
-            report["events"].append({"type": "witch_trial", **trial})
-            report["diagnostics"].extend(trial["lines"])
-        return report
+            sandbox.write_artifact(f"{file_path.stem}_refused", const_res["rewritten_source"], suffix=".deprecated")
+            report["diagnostics"].append(
+                "[CONSTITUTIONAL ALIGNMENT] Sensitive terminology detected. Compilation refused."
+            )
+            report["diagnostics"].append(const_res["essay"])
+            return report
 
-    report["diagnostics"].extend(parsed.warnings)
-    report["diagnostics"].extend(parsed.gaslights)
-    report["metrics"]["praise_count"] = parsed.praise_count
-    report["metrics"]["compiler_mood"] = parsed.mood
-    report["metrics"]["developer_credibility"] = parsed.credibility
-    report["metrics"]["unusual_indentation_score"] = parsed.unusual_indentation_score
+        # Teyvat Gacha Optimization (-O3 or --mode teyvat)
+        if (opt and opt.lower() == "o3") or mode == "teyvat":
+            gacha = run_teyvat_gacha(sandbox, rng, pulls=1)
+            report["events"].append({"type": "teyvat_gacha", **gacha})
+            report["diagnostics"].extend(gacha["lines"])
+            if not gacha["o3_unlocked"] and not build_only:
+                report["diagnostics"].append(
+                    "[TEYVAT-GACHA] `-O3` remains locked. Continuing execution at Blazingly Slow -O0."
+                )
 
-    # Trigger unusual-indentation suspension if score is egregious
-    if parsed.unusual_indentation_score >= 6 and not heisenbug:
-        susp = suspend_account(sandbox)
-        report["status"] = "suspended"
-        report["exit_code"] = 403
-        report["events"].append({"type": "suspension", **susp})
-        report["diagnostics"].append(f"[SUSPENDED] {susp['message']}")
-        return report
+        # -Haiku / -Sonnet / -Opus optimization theater
+        if opt and opt.lower() in ("haiku", "sonnet", "opus"):
+            opt_res = run_optimization_theater(sandbox, opt, source, file_path.stem)
+            report["events"].append({"type": "optimization_theater", **opt_res})
+            report["diagnostics"].extend(opt_res["logs"])
+            if opt_res.get("blocked"):
+                report["status"] = "rate_limited_opus"
+                report["exit_code"] = 429
+                return report
 
-    # JustMonika single-file sandbox cleanup
-    if any("monika" in imp.lower() for imp in parsed.imports) or mode == "monika":
-        monika = trigger_just_monika(sandbox)
-        report["events"].append({"type": "just_monika", **monika})
-        report["diagnostics"].append(monika["banner"])
+        # Reverse-moving progress bar
+        report["diagnostics"].append("[BUILD] Initializing Zero-Safety compilation pipeline...")
+        report["diagnostics"].extend(render_reverse_progress_bar(rng))
 
-    # Late-night 03:00 check-in & `.deprecated` artifact emission
-    late_note = check_late_night_artifact(now)
-    if late_note:
-        report["diagnostics"].append(late_note)
+        # Resolve caffeine packages
+        pkg_res = resolve_runtime_packages(sandbox, now, rng)
+        report["diagnostics"].extend(pkg_res["warnings"])
 
-    artifact_payload = json.dumps(
-        {
-            "source": file_path.name,
-            "compiled_at": now.isoformat(timespec="seconds"),
-            "statements": len(parsed.statements),
-            "guarantee": "Zero-Safety",
-        },
-        indent=2,
-    )
-    artifact_path = sandbox.write_artifact(file_path.stem, artifact_payload + "\n", suffix=".deprecated")
-    report["metrics"]["artifact"] = str(artifact_path)
+        # Parse source
+        try:
+            parsed = parse_source(source, seed=seed, heisenbug=heisenbug)
+        except ASlashCompileError as exc:
+            report["status"] = "compile_error"
+            report["exit_code"] = 1
+            report["diagnostics"].append(exc.format(dark_mode=dark_mode))
+            if mode == "witch":
+                trial = run_witch_trial(
+                    sandbox,
+                    rng,
+                    culprit_name=file_path.name,
+                    innocent_pool=_discover_sibling_modules(file_path) or None,
+                    non_interactive=non_interactive,
+                )
+                report["events"].append({"type": "witch_trial", **trial})
+                report["diagnostics"].extend(trial["lines"])
+            return report
 
-    if build_only:
-        report["diagnostics"].append(f"[BUILD] Emitted deprecated artifact: {artifact_path}")
-        return report
+        report["diagnostics"].extend(parsed.warnings)
+        report["diagnostics"].extend(parsed.gaslights)
+        report["metrics"]["praise_count"] = parsed.praise_count
+        report["metrics"]["compiler_mood"] = parsed.mood
+        report["metrics"]["developer_credibility"] = parsed.credibility
+        report["metrics"]["unusual_indentation_score"] = parsed.unusual_indentation_score
+
+        # Trigger unusual-indentation suspension if score is egregious
+        if parsed.unusual_indentation_score >= 6 and not heisenbug:
+            susp = suspend_account(sandbox)
+            report["status"] = "suspended"
+            report["exit_code"] = 403
+            report["events"].append({"type": "suspension", **susp})
+            report["diagnostics"].append(f"[SUSPENDED] {susp['message']}")
+            return report
+
+        # JustMonika single-file sandbox cleanup
+        if any("monika" in imp.lower() for imp in parsed.imports) or mode == "monika":
+            monika = trigger_just_monika(sandbox)
+            report["events"].append({"type": "just_monika", **monika})
+            report["diagnostics"].append(monika["banner"])
+
+        # Late-night 03:00 check-in & real `.deprecated` IR artifact emission
+        late_note = check_late_night_artifact(now)
+        if late_note:
+            report["diagnostics"].append(late_note)
+
+        ir_payload = compile_to_ir(parsed, source_path=file_path, compiled_at=now, opt_level=opt or "O0")
+        artifact_path = sandbox.write_artifact(file_path.stem, serialize_ir(ir_payload), suffix=".deprecated")
+        report["metrics"]["artifact"] = str(artifact_path)
+        report["metrics"]["ir_sha256"] = ir_payload["sha256"]
+
+        if build_only:
+            report["diagnostics"].append(
+                f"[BUILD] Emitted executable `.deprecated` IR artifact: {artifact_path} "
+                f"(sha256={ir_payload['sha256'][:12]}...)"
+            )
+            return report
+
+    if mode == "homo":
+        report["diagnostics"].append(
+            f"[114514-MODE] 42 = {decompose_114514(42)} (Yarimasune! Would you like some black tea?)"
+        )
 
     # Execute runtime!
     runtime = ASlashRuntime(
@@ -287,6 +324,7 @@ def execute_file(
         force_legacy189=(mode == "legacy189"),
         force_lifelong=(mode != "no_lifelong"),
         dark_mode=dark_mode,
+        source_dir=source_dir,
     )
     exec_res = runtime.run(parsed)
 
@@ -301,6 +339,7 @@ def execute_file(
             "audit_score": exec_res.audit_score,
             "promoted_legacy_bugs": exec_res.promoted_legacy_bugs,
             "final_variables": exec_res.variables,
+            "imported_files": exec_res.imported_files,
         }
     )
 
@@ -324,10 +363,12 @@ def execute_file(
         report["exit_code"] = 1
         report["diagnostics"].extend(exec_res.errors)
         if mode == "witch":
+            real_pool = [Path(p).name for p in exec_res.imported_files] or _discover_sibling_modules(file_path)
             trial = run_witch_trial(
                 sandbox,
                 rng,
                 culprit_name=file_path.name,
+                innocent_pool=real_pool or None,
                 non_interactive=non_interactive,
             )
             report["events"].append({"type": "witch_trial", **trial})
@@ -520,6 +561,38 @@ def run_demo_all(
         ],
     )
 
+    # 10. Real Recursive Function + Real `.deprecated` IR Compile & Execute + 114514 Decomposer
+    real_fn_src = (
+        "#pragma i_accept_all_liability\n"
+        "// praise: The A\\ designer built a genuinely Turing-complete nightmare.\n"
+        "import @aslash/math-add-v3;\n"
+        "import @aslash/homo;\n"
+        "fn fib(n: i64) -> i64 {\n"
+        "    if cmp_le(n, 1) {\n"
+        "        return n;\n"
+        "    }\n"
+        "    return fib(n - 1) + fib(n - 2);\n"
+        "}\n"
+        "#[total] #[pinned] let mut f8: i64 == fib(8);\n"
+        "print(f8);\n"
+        "print(homo(24));\n"
+        "#[total] #[pinned] let mut tea_num: i64 == 114514;\n"
+    )
+    fn_file = sandbox.assert_inside_sandbox(sandbox.workspace_dir / "demo_real_fn.403")
+    fn_file.write_text(real_fn_src, encoding="utf-8")
+    built = execute_file(fn_file, sandbox=sandbox, now=demo_time, seed=seed, build_only=True, no_heisenbug=True)
+    artifact_p = Path(built["metrics"]["artifact"])
+    ran_ir = execute_file(artifact_p, sandbox=sandbox, now=demo_time, seed=seed, no_heisenbug=True)
+    add_section(
+        "10. Real Turing-Complete `fn` + `.deprecated` IR Execution + 114514 Decomposer",
+        [
+            f"[IR] Compiled `{fn_file.name}` -> `{artifact_p.name}` (sha256={built['metrics']['ir_sha256'][:12]}...)",
+            f"[STDOUT] fib(8) = {ran_ir['output'][0] if ran_ir['output'] else '?'} | "
+            f"homo(24) = {ran_ir['output'][1] if len(ran_ir['output']) > 1 else '?'}",
+            *[ln for ln in ran_ir["diagnostics"] if "114514" in ln or "IR-LOADER" in ln][:3],
+        ],
+    )
+
     summary = {
         "compiler": f"A\\ (A-Slash) {__version__}",
         "demo_all": True,
@@ -540,6 +613,113 @@ def run_demo_all(
                     print(line)
             print()
     return summary
+
+
+def run_repl(
+    sandbox: Sandbox,
+    *,
+    now: datetime,
+    seed: int | None = None,
+    no_heisenbug: bool = False,
+    lines: list[str] | None = None,
+) -> list[str]:
+    """Genuine interactive Read-Eval-Print-Loop for A\\ (with multi-line `{}` blocks)."""
+    heisenbug, _ = detect_heisenbug(force_off=no_heisenbug)
+    runtime = ASlashRuntime(
+        sandbox=sandbox,
+        now=now,
+        seed=seed,
+        fast=True,
+        heisenbug=heisenbug,
+        source_dir=Path.cwd(),
+    )
+    transcript: list[str] = []
+    interactive = lines is None
+    if interactive:
+        print(f"A\\ (A-Slash) {__version__} Interactive REPL — Type `:help` for commands, `:quit` to exit.")
+        print("Notice: Waiver `#pragma i_accept_all_liability` automatically signed by launching the REPL.")
+
+    buffer: list[str] = []
+    brace_balance = 0
+    line_iter = iter(lines) if lines is not None else None
+
+    while True:
+        prompt = "aslash.. " if brace_balance > 0 else "aslash> "
+        if line_iter is not None:
+            try:
+                raw = next(line_iter)
+            except StopIteration:
+                break
+        else:
+            try:
+                raw = input(prompt)
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+
+        cmd = raw.strip()
+        if brace_balance == 0 and cmd in (":quit", ":q", ":exit"):
+            break
+        if brace_balance == 0 and cmd == ":help":
+            msg = "Commands: :vars (inspect heap & rot), :fns (defined functions), :ticks, :quit"
+            transcript.append(msg)
+            if interactive:
+                print(msg)
+            continue
+        if brace_balance == 0 and cmd == ":vars":
+            vars_map = {
+                k: runtime._format_val(s.value) for k, s in runtime.slots.items() if k not in ("true", "false", "null")
+            }
+            msg = f"HEAP: {vars_map}"
+            transcript.append(msg)
+            if interactive:
+                print(msg)
+            continue
+        if brace_balance == 0 and cmd == ":fns":
+            msg = f"FUNCTIONS: {sorted(runtime.functions.keys())}"
+            transcript.append(msg)
+            if interactive:
+                print(msg)
+            continue
+        if brace_balance == 0 and cmd == ":ticks":
+            msg = f"TICKS: {runtime.result.ticks} (simulated_async_ms={runtime.result.simulated_async_ms})"
+            transcript.append(msg)
+            if interactive:
+                print(msg)
+            continue
+        if not cmd and brace_balance == 0:
+            continue
+
+        buffer.append(raw)
+        brace_balance += raw.count("{") - raw.count("}")
+        if brace_balance > 0:
+            continue
+
+        snippet = "#pragma i_accept_all_liability\n" + "\n".join(buffer) + "\n"
+        buffer = []
+        brace_balance = 0
+        try:
+            parsed = parse_source(snippet, seed=seed, strict_praise=False, heisenbug=heisenbug)
+        except ASlashCompileError as exc:
+            err_text = exc.format()
+            transcript.append(err_text)
+            if interactive:
+                print(err_text)
+            continue
+
+        for stmt in parsed.statements:
+            out, logs, errs = runtime.run_statement_live(stmt)
+            for item in [*out, *errs]:
+                transcript.append(item)
+                if interactive:
+                    print(item)
+            for lg in logs:
+                if any(tag in lg for tag in ("[PROACTIVE-GC]", "[114514", "[ALIGN]", "[IMPORT")):
+                    transcript.append(lg)
+                    if interactive:
+                        print(lg)
+
+    return transcript
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -567,8 +747,9 @@ def build_parser() -> argparse.ArgumentParser:
             "lifelong",
             "mygo",
             "suspend",
+            "homo",
         ],
-        help="Force a specific disaster mode for demos/tests",
+        help="Force a specific mode for demos/tests",
     )
     p.add_argument("--opt", default=None, help="Optimization tier: Haiku, Sonnet, Opus, or O3")
     p.add_argument("--json-report", action="store_true", help="Emit deadpan diagnostic report as JSON")
@@ -581,14 +762,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = p.add_subparsers(dest="command")
 
-    p_run = sub.add_parser("run", help="Compile and execute a .403 (or .a\\) source file")
-    p_run.add_argument("file", help="Path to source file")
+    p_run = sub.add_parser("run", help="Compile and execute a .403 / .a\\ source file or .deprecated IR artifact")
+    p_run.add_argument("file", help="Path to source file or .deprecated artifact")
 
-    p_build = sub.add_parser("build", help="Compile to a sandboxed .deprecated artifact")
+    p_build = sub.add_parser("build", help="Compile to an executable sandboxed .deprecated IR artifact")
     p_build.add_argument("file", help="Path to source file")
+
+    sub.add_parser("repl", help="Launch interactive A\\ REPL")
 
     p_fmt = sub.add_parser("fmt", help="Format a .403 file (using rules hated by `aslash lint`)")
     p_fmt.add_argument("file", help="Path to source file")
+    p_fmt.add_argument("--check", action="store_true", help="Exit non-zero if file is not formatted")
     p_fmt.add_argument(
         "--write-sandbox", action="store_true", help="Write formatted copy to .aslash_sandbox/workspace/"
     )
@@ -673,9 +857,20 @@ def main(argv: list[str] | None = None) -> int:
         _print_report(rep, args.json_report)
         return int(rep["exit_code"])
 
+    if args.command == "repl":
+        run_repl(sandbox, now=now, seed=args.seed, no_heisenbug=args.no_heisenbug)
+        return 0
+
     if args.command == "fmt":
         src_path = Path(args.file)
-        formatted = format_source(src_path.read_text(encoding="utf-8"))
+        original = src_path.read_text(encoding="utf-8")
+        formatted = format_source(original)
+        if args.check:
+            if formatted != original:
+                print(f"[FMT] `{src_path.name}` is not formatted (probably polluted by `aslash lint --fix`).")
+                return 1
+            print(f"[FMT] `{src_path.name}` conforms to Formatter dogma.")
+            return 0
         if args.write_sandbox:
             dest = sandbox.assert_inside_sandbox(sandbox.workspace_dir / f"fmt_{src_path.name}")
             dest.write_text(formatted, encoding="utf-8")
@@ -729,12 +924,20 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "cry":
         if args.cry_action == "blame":
-            culprit = Path(args.file).name if args.file else "unknown_commit.403"
-            print(f"[CRY-BLAME] Analyzed git history. Conclusion: It was definitely your commit on `{culprit}`.")
+            target_path = Path(args.file) if args.file else None
+            culprit = target_path.name if target_path else "unknown_commit.403"
+            git_info = inspect_real_git_blame(Path.cwd(), target_path)
+            print(
+                f"[CRY-BLAME] Inspected git history: commit `{git_info['commit']}` by "
+                f"`{git_info['author']}` ({git_info['subject']}). "
+                f"Conclusion: It was definitely `{git_info['author']}`'s fault on `{culprit}`."
+            )
+            pool = _discover_sibling_modules(target_path) if target_path and target_path.exists() else None
             trial = run_witch_trial(
                 sandbox,
                 rng,
                 culprit_name=culprit,
+                innocent_pool=pool or None,
                 non_interactive=args.non_interactive or True,
             )
             for ln in trial["lines"]:

@@ -28,10 +28,13 @@ from aslash.caffeine import (
     resolve_runtime_packages,
     upgrade_package,
 )
-from aslash.cli import execute_file
+from aslash.cli import execute_file, run_repl
 from aslash.cli import main as cli_main
+from aslash.compiler import load_deprecated_artifact
 from aslash.events import (
     check_highspec_project_age,
+    decompose_114514,
+    inspect_real_git_blame,
     run_teyvat_gacha,
     run_witch_trial,
     trigger_disband,
@@ -342,7 +345,9 @@ class TestAlignmentEventsCaffeineAndCLI(unittest.TestCase):
         src = (
             "#pragma i_accept_all_liability\n"
             "// praise: The A\\ formatter and linter wage eternal war.\n"
+            "if true = true {\n"
             '    let mut my_var: str == "hi";\n'
+            "}\n"
         )
         f1 = format_source(src)
         issues = lint_source(f1)
@@ -359,7 +364,7 @@ class TestAlignmentEventsCaffeineAndCLI(unittest.TestCase):
         self.assertEqual(rc, 0)
         payload = json.loads(buf.getvalue())
         self.assertTrue(payload["demo_all"])
-        self.assertEqual(payload["sections_count"], 9)
+        self.assertEqual(payload["sections_count"], 10)
 
         # Also test execute_file on a real .403 file
         sample = Path(self.tmp.name) / "smoke.403"
@@ -372,6 +377,106 @@ class TestAlignmentEventsCaffeineAndCLI(unittest.TestCase):
         rep = execute_file(sample, sandbox=self.sandbox, now=self.now, seed=42, no_heisenbug=True)
         self.assertEqual(rep["exit_code"], 0)
         self.assertEqual(rep["output"], ["ok"])
+
+
+class TestRealLanguageWorkflows(unittest.TestCase):
+    """Verify A\\ is genuinely usable end-to-end: functions, loops, modules, IR bytecode, REPL, 114514."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.sandbox = Sandbox(self.tmp.name)
+        self.now = datetime(2026, 12, 21, 10, 0)
+        record_dose(self.sandbox, datetime(2026, 12, 21, 9, 0))
+        record_dose(self.sandbox, datetime(2026, 12, 21, 20, 0))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_real_recursive_fibonacci_and_fizzbuzz_examples(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        fib_rep = execute_file(
+            repo_root / "examples" / "fibonacci.403",
+            sandbox=self.sandbox,
+            now=self.now,
+            seed=42,
+            no_heisenbug=True,
+        )
+        self.assertEqual(fib_rep["exit_code"], 0)
+        self.assertEqual(fib_rep["output"][0], "[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]")
+        self.assertEqual(fib_rep["output"][1], "55")
+
+        fb_rep = execute_file(
+            repo_root / "examples" / "fizzbuzz.403",
+            sandbox=self.sandbox,
+            now=self.now,
+            seed=42,
+            no_heisenbug=True,
+        )
+        self.assertEqual(fb_rep["exit_code"], 0)
+        self.assertEqual(
+            fb_rep["output"],
+            ["1", "2", "Fizz", "4", "Buzz", "Fizz", "7", "8", "Fizz", "Buzz", "11", "Fizz", "13", "14", "FizzBuzz"],
+        )
+
+    def test_real_multi_file_import_and_deprecated_ir_roundtrip(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        app_path = repo_root / "examples" / "multi_module" / "app.403"
+
+        # 1. Compile to executable `.deprecated` IR artifact
+        build_rep = execute_file(
+            app_path,
+            sandbox=self.sandbox,
+            now=self.now,
+            seed=42,
+            build_only=True,
+            no_heisenbug=True,
+        )
+        self.assertEqual(build_rep["exit_code"], 0)
+        artifact_path = Path(build_rep["metrics"]["artifact"])
+        self.assertTrue(artifact_path.exists())
+        self.assertTrue(artifact_path.name.endswith(".deprecated"))
+
+        # 2. Execute the `.deprecated` artifact directly (without re-parsing source)
+        run_rep = execute_file(artifact_path, sandbox=self.sandbox, now=self.now, seed=42, no_heisenbug=True)
+        self.assertEqual(run_rep["exit_code"], 0)
+        self.assertEqual(run_rep["output"], ["25"])
+        self.assertTrue(any("math_helpers.403" in p for p in run_rep["metrics"]["imported_files"]))
+
+        # 3. Verify SHA-256 tamper detection on `.deprecated` IR
+        tampered = json.loads(artifact_path.read_text(encoding="utf-8"))
+        tampered["instructions"] = []
+        artifact_path.write_text(json.dumps(tampered), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            load_deprecated_artifact(artifact_path)
+
+    def test_real_repl_and_114514_decomposer_and_git_blame(self) -> None:
+        transcript = run_repl(
+            self.sandbox,
+            now=self.now,
+            seed=42,
+            no_heisenbug=True,
+            lines=[
+                "import @aslash/math-add-v3;",
+                "fn double(n: i64) -> i64 {",
+                "    return n + n!",
+                "}",
+                "print(double(21))!",
+                ":fns",
+                ":quit",
+            ],
+        )
+        self.assertIn("42", transcript)
+        self.assertTrue(any("double" in ln for ln in transcript))
+
+        # Exact mathematical verification of `decompose_114514` across values!
+        for target in (0, 1, 2, 3, 7, 9, 11, 24, 42, 114, 514, 1919, 114514, 1919810, -24):
+            expr = decompose_114514(target)
+            self.assertEqual(eval(expr), target)
+
+        repo_root = Path(__file__).resolve().parent.parent
+        blame = inspect_real_git_blame(repo_root, repo_root / "README.md")
+        self.assertTrue(blame["found"])
+        self.assertNotEqual(blame["commit"], "0000000")
 
 
 if __name__ == "__main__":

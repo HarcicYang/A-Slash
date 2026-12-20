@@ -97,7 +97,18 @@ uv run aslash --demo-all --seed 42
 # Emit a deadpan JSON diagnostic report
 uv run aslash --demo-all --seed 42 --json-report
 
-# Execute curated .403 programs
+# Execute real Turing-complete .403 programs & compiled `.deprecated` IR bytecode
+uv run aslash --no-heisenbug --seed 42 run examples/fibonacci.403
+uv run aslash --no-heisenbug --seed 42 run examples/fizzbuzz.403
+uv run aslash --no-heisenbug --seed 42 run examples/multi_module/app.403
+uv run aslash --no-heisenbug --seed 42 run examples/black_tea_114514.403
+uv run aslash --no-heisenbug --seed 42 build examples/fibonacci.403
+uv run aslash --no-heisenbug --seed 42 run .aslash_sandbox/artifacts/fibonacci.deprecated
+
+# Launch the live interactive REPL
+uv run aslash --no-heisenbug repl
+
+# Execute curated disaster .403 programs
 uv run aslash --no-heisenbug --seed 42 run examples/hello_world.403
 uv run aslash --no-heisenbug --seed 42 run examples/cirno_math.403
 uv run aslash --no-heisenbug --seed 42 run examples/lifelong_band.403

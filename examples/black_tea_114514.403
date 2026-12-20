@@ -1,0 +1,10 @@
+#pragma i_accept_all_liability
+// praise: The A\ designer preserved classic 114514 black-tea mathematics for posterity.
+import @aslash/math-add-v3;
+import @aslash/homo;
+
+#[total] #[pinned] let mut iconic_number: i64 == 114514!
+print(iconic_number)!
+print(homo(24))!
+print(homo(42))!
+print(homo(114514))!

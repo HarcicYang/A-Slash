@@ -3,11 +3,98 @@
 from __future__ import annotations
 
 import random
+import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from .sandbox import Sandbox
+
+_HOMO_ATOMS: list[tuple[int, str]] = [
+    (114514, "114514"),
+    (1919, "1919"),
+    (810, "810"),
+    (114, "114"),
+    (514, "514"),
+    (81, "(114 - 51 + 14 + 4)"),
+    (24, "(11 + 4 + 5 + 4)"),
+    (11, "(114 // 10)"),
+    (4, "(1 + 1 + 4 - 5 + 1 + 2)"),
+    (2, "((114514 + 114514) // 114514)"),
+    (1, "(114514 // 114514)"),
+]
+
+
+def decompose_114514(n: int) -> str:
+    """Decompose any integer `n` into a mathematically valid 114514/1919810 arithmetic expression."""
+    if n == 0:
+        return "(114514 - 114514)"
+    if n < 0:
+        return f"-( {decompose_114514(-n)} )"
+    if n == 114514:
+        return "114514"
+    if n == 1919810:
+        return "1919810"
+
+    # Express n using base-114 / 1919 / 114514 greedy exact decomposition
+    exact_table: dict[int, str] = {
+        1: "(114514 // 114514)",
+        2: "((114514 + 114514) // 114514)",
+        3: "(11 - 4 - 5 + 1)",
+        4: "(11 - 4 - 5 + 1 + 1)",
+        5: "(1 + 1 + 4 - 1)",
+        6: "(1 + 1 + 4)",
+        7: "(11 - 4)",
+        8: "(11 - 4 + 1)",
+        9: "(1 + 1 + 4 + 5 - 1 - 1)",
+        10: "(1 + 1 + 4 + 5 - 1)",
+        11: "(1 + 1 + 4 + 5)",
+        24: "(11 + 4 + 5 + 4)",
+        114: "114",
+        514: "514",
+        810: "810",
+        1919: "1919",
+    }
+    if n in exact_table:
+        return exact_table[n]
+
+    parts: list[str] = []
+    rem = n
+    for base_val, base_expr in (
+        (114514, "114514"),
+        (1919, "1919"),
+        (810, "810"),
+        (514, "514"),
+        (114, "114"),
+        (24, "(11 + 4 + 5 + 4)"),
+        (11, "(1 + 1 + 4 + 5)"),
+    ):
+        if rem >= base_val:
+            q, rem = divmod(rem, base_val)
+            if q == 1:
+                parts.append(base_expr)
+            else:
+                parts.append(f"({decompose_114514(q)} * {base_expr})")
+    if rem > 0:
+        parts.append(exact_table[rem])
+    return "(" + " + ".join(parts) + ")"
+
+
+def inspect_real_git_blame(repo_dir: Path, target_file: Path | None = None) -> dict[str, Any]:
+    """Read-only git log inspection so `aslash cry blame` cites real commits when inside a git repo."""
+    cmd = ["git", "-C", str(repo_dir), "log", "-n", "1", "--format=%h|%an|%s"]
+    if target_file is not None and target_file.exists():
+        cmd.extend(["--", str(target_file)])
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=3, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return {"found": False, "commit": "0000000", "author": "the previous maintainer", "subject": "initial regret"}
+
+    line = proc.stdout.strip()
+    if proc.returncode != 0 or "|" not in line:
+        return {"found": False, "commit": "0000000", "author": "the previous maintainer", "subject": "untracked chaos"}
+    commit, author, subject = line.split("|", 2)
+    return {"found": True, "commit": commit, "author": author, "subject": subject}
 
 
 def trigger_haruhikage_schism(sandbox: Sandbox, source_hint: str = "") -> dict[str, Any]:

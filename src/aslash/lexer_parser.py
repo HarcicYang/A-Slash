@@ -68,6 +68,40 @@ class Stmt:
     annotations: list[str] = field(default_factory=list)
     data: dict[str, Any] = field(default_factory=dict)
 
+    def to_dict(self) -> dict[str, Any]:
+        serialized_data: dict[str, Any] = {}
+        for k, v in self.data.items():
+            if isinstance(v, list) and v and isinstance(v[0], Stmt):
+                serialized_data[k] = [item.to_dict() for item in v]
+            else:
+                serialized_data[k] = v
+        return {
+            "kind": self.kind,
+            "line": self.line,
+            "terminator": self.terminator,
+            "scope_depth": self.scope_depth,
+            "annotations": list(self.annotations),
+            "data": serialized_data,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> Stmt:
+        data_raw = raw.get("data", {})
+        restored_data: dict[str, Any] = {}
+        for k, v in data_raw.items():
+            if k in ("body", "else_body", "catch_body") and isinstance(v, list):
+                restored_data[k] = [cls.from_dict(item) for item in v]
+            else:
+                restored_data[k] = v
+        return cls(
+            kind=str(raw["kind"]),
+            line=int(raw.get("line", 1)),
+            terminator=str(raw.get("terminator", ";")),
+            scope_depth=int(raw.get("scope_depth", 0)),
+            annotations=list(raw.get("annotations", [])),
+            data=restored_data,
+        )
+
 
 @dataclass
 class ParseResult:
@@ -121,17 +155,18 @@ def _infer_static_literal_type(expr: str) -> str | None:
 
 
 def _rebalance_priority(stmts: list[Stmt]) -> list[Stmt]:
-    """Hoist `!` urgent statements to the front of their block; preserve others."""
-    urgent = [s for s in stmts if s.terminator == "!"]
-    rest = [s for s in stmts if s.terminator != "!"]
-    for s in urgent + rest:
+    """Keep `import`/`fn_def` declarations first, then hoist `!` urgent statements ahead of normal ones."""
+    decls = [s for s in stmts if s.kind in ("import", "fn_def")]
+    urgent = [s for s in stmts if s.kind not in ("import", "fn_def") and s.terminator == "!"]
+    rest = [s for s in stmts if s.kind not in ("import", "fn_def") and s.terminator != "!"]
+    for s in decls + urgent + rest:
         if "body" in s.data and isinstance(s.data["body"], list):
             s.data["body"] = _rebalance_priority(s.data["body"])
         if "else_body" in s.data and isinstance(s.data["else_body"], list):
             s.data["else_body"] = _rebalance_priority(s.data["else_body"])
         if "catch_body" in s.data and isinstance(s.data["catch_body"], list):
             s.data["catch_body"] = _rebalance_priority(s.data["catch_body"])
-    return urgent + rest
+    return decls + urgent + rest
 
 
 def parse_source(
@@ -297,7 +332,7 @@ def parse_source(
         if (
             leading_tabs >= 1
             and stripped.endswith("{")
-            and not stripped.startswith(("if ", "else", "while ", "SpellCard"))
+            and not stripped.startswith(("if ", "else", "while ", "for ", "fn ", "async fn ", "SpellCard"))
         ):
             ws_control = "if"
             unusual_indent_score += 2
@@ -307,7 +342,7 @@ def parse_source(
         elif (
             leading_spaces == 3
             and stripped.endswith("{")
-            and not stripped.startswith(("if ", "else", "while ", "SpellCard"))
+            and not stripped.startswith(("if ", "else", "while ", "for ", "fn ", "async fn ", "SpellCard"))
         ):
             ws_control = "while"
             unusual_indent_score += 2
@@ -322,7 +357,7 @@ def parse_source(
             pending_annotations.append(m_ann.group(1).strip())
             stripped = m_ann.group(2).strip()
 
-        # Import statement
+        # Import statement (supports `@aslash/...`, `Undefined`, and local `"./file.403"`)
         if stripped.startswith("import "):
             body, term = _extract_terminator(stripped[len("import ") :])
             pkg = body.strip()
@@ -337,6 +372,52 @@ def parse_source(
             )
             pending_annotations = []
             current_list.append(stmt)
+            continue
+
+        # Function definition: `[async] fn name(a: i64, b: i64) [-> i64] {`
+        m_fn = re.match(
+            r"^(?:async\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)(?:\s*->\s*([A-Za-z0-9_<>, ]+))?\s*\{$",
+            stripped,
+        )
+        if m_fn:
+            fn_name = m_fn.group(1)
+            raw_params = m_fn.group(2).strip()
+            ret_type = (m_fn.group(3) or "any").strip()
+            params: list[str] = []
+            if raw_params:
+                for p in raw_params.split(","):
+                    p_clean = p.strip().split(":", 1)[0].strip()
+                    if p_clean:
+                        params.append(p_clean)
+            stmt = Stmt(
+                kind="fn_def",
+                line=lineno,
+                terminator="{",
+                scope_depth=zwsp_count,
+                annotations=pending_annotations,
+                data={"name": fn_name, "params": params, "return_type": ret_type, "body": []},
+            )
+            pending_annotations = []
+            current_list.append(stmt)
+            brace_depth += 1
+            block_stack.append((stmt.data["body"], stmt))
+            continue
+
+        # For loop: `for item in iterable {`
+        m_for = re.match(r"^for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+(.+?)\s*\{$", stripped)
+        if m_for:
+            stmt = Stmt(
+                kind="for",
+                line=lineno,
+                terminator="{",
+                scope_depth=zwsp_count,
+                annotations=pending_annotations,
+                data={"var": m_for.group(1), "iterable": m_for.group(2).strip(), "body": []},
+            )
+            pending_annotations = []
+            current_list.append(stmt)
+            brace_depth += 1
+            block_stack.append((stmt.data["body"], stmt))
             continue
 
         # Block headers: if / else / while / SpellCard / catch
@@ -558,6 +639,39 @@ def parse_source(
             current_list.append(stmt)
             continue
 
+        # `break` / `continue`
+        if body in ("break", "continue"):
+            stmt = Stmt(
+                kind=body,
+                line=lineno,
+                terminator=term,
+                scope_depth=zwsp_count,
+                annotations=pending_annotations,
+                data={},
+            )
+            pending_annotations = []
+            current_list.append(stmt)
+            continue
+
+        # Array element assignment: `<name>[<idx>] == <expr>`
+        m_idx_assign = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\[(.+)\]\s*==\s*(.+)$", body)
+        if m_idx_assign:
+            stmt = Stmt(
+                kind="index_assign",
+                line=lineno,
+                terminator=term,
+                scope_depth=zwsp_count,
+                annotations=pending_annotations,
+                data={
+                    "name": m_idx_assign.group(1),
+                    "index_expr": m_idx_assign.group(2).strip(),
+                    "expr": m_idx_assign.group(3).strip(),
+                },
+            )
+            pending_annotations = []
+            current_list.append(stmt)
+            continue
+
         # Assignment: `<name> (==|===|====) <expr>` (including `true == false;`)
         m_assign = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*(====|===|==)\s*(.+)$", body)
         if m_assign:
@@ -569,6 +683,21 @@ def parse_source(
                 scope_depth=zwsp_count,
                 annotations=pending_annotations,
                 data={"name": var_name, "op": op, "expr": rhs},
+            )
+            pending_annotations = []
+            current_list.append(stmt)
+            continue
+
+        # Standalone function call expression statement: `[await] fn_name(args...)`
+        m_call = re.match(r"^(?:await\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\((.*)\)$", body)
+        if m_call:
+            stmt = Stmt(
+                kind="expr_stmt",
+                line=lineno,
+                terminator=term,
+                scope_depth=zwsp_count,
+                annotations=pending_annotations,
+                data={"expr": body},
             )
             pending_annotations = []
             current_list.append(stmt)

@@ -97,6 +97,17 @@ uv run aslash --demo-all --seed 42
 # 输出一本正经的 JSON 诊断报告
 uv run aslash --demo-all --seed 42 --json-report
 
+# 运行真正图灵完备的 .403 实用程序与编译后的 `.deprecated` IR 字节码
+uv run aslash --no-heisenbug --seed 42 run examples/fibonacci.403
+uv run aslash --no-heisenbug --seed 42 run examples/fizzbuzz.403
+uv run aslash --no-heisenbug --seed 42 run examples/multi_module/app.403
+uv run aslash --no-heisenbug --seed 42 run examples/black_tea_114514.403
+uv run aslash --no-heisenbug --seed 42 build examples/fibonacci.403
+uv run aslash --no-heisenbug --seed 42 run .aslash_sandbox/artifacts/fibonacci.deprecated
+
+# 启动实时交互式 REPL
+uv run aslash --no-heisenbug repl
+
 # 运行精选 .403 示例源码
 uv run aslash --no-heisenbug --seed 42 run examples/hello_world.403
 uv run aslash --no-heisenbug --seed 42 run examples/cirno_math.403

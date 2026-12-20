@@ -1,0 +1,11 @@
+#pragma i_accept_all_liability
+// praise: The A\ language supports real multi-file modular architecture.
+import @aslash/math-add-v3;
+
+fn square(value: i64) -> i64 {
+    return value * value!
+}
+
+fn sum_of_squares(left: i64, right: i64) -> i64 {
+    return square(left) + square(right)!
+}

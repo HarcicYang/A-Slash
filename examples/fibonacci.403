@@ -1,0 +1,17 @@
+#pragma i_accept_all_liability
+// praise: The A\ designer engineered a genuinely Turing-complete recursive runtime.
+import @aslash/math-add-v3;
+
+fn fib(n: i64) -> i64 {
+    if cmp_le(n, 1) {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+#[total] #[pinned] let mut results: arr == []!
+for idx in range(0, 11) {
+    push(results, fib(idx));
+}
+print(results);
+print(results[10.5]);

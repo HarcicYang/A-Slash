@@ -1,13 +1,22 @@
-"""Cursed Runtime Engine for A\\ (A-Slash).
+"""Cursed yet Genuinely Usable Runtime Engine for A\\ (A-Slash).
 
-Features:
-- Runtime string erasure (compile-time types discarded; lexicographic comparisons)
+Real programming capabilities:
+- Functions (`fn`), recursion, call-stack frames, and return values
+- Loops (`for`, `while`), `break`, `continue`, array element mutation
+- Boolean ops (`and`/`or`/`not`), modulo `%`, integer division `//`, unary `-`
+- Built-in stdlib (`len`, `str`, `int`, `float`, `typeof`, `range`, `push`, `pop`,
+  `abs`, `min`, `max`, `cmp_lt`, `cmp_le`, `cmp_gt`, `cmp_ge`, `cmp_eq`, `input`)
+- Real local `.403` multi-file module imports (`import "./helper.403";`)
+- `#[pinned]` annotation to protect critical variables from rot & Proactive GC
+
+Preserved cursed mechanics:
+- Runtime string erasure on raw `<`, `>`, `=` (`10 < 2` is `true`!)
 - Five-valued quantum logic (`true`, `false`, `maybe`, `later`, `works_on_my_machine`)
 - 0.5-based array indexing with integer half-splicing/averaging (and optional chaos offset)
 - Corporate `rebrand` -> `LegacyBrandError` & respectful `transition` -> `DeadnameError`
 - `'lifelong` ownership (MyGO "play in a band for life!" refusal on `drop()`)
 - Memory Late-Fee (compound-interest number rot & string decay)
-- Proactive Backstabbing GC (frees the hottest variable into `PoliteNull`)
+- Proactive Backstabbing GC (frees the hottest unpinned mutable global into `PoliteNull`)
 - 20 TPS single-threaded fake `async/await` with overload instruction dropping
 - Legacy 1.8.9 bug-to-Stable-API fossilization
 - `@aslash/cirno` ⑨ arithmetic (`1 + 1 = 9`, `> 9` `BakaOverflow`, `SpellCard`)
@@ -19,11 +28,14 @@ import math
 import random
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
-from .lexer_parser import ParseResult, Stmt
+from .events import decompose_114514
+from .lexer_parser import ParseResult, Stmt, parse_source
 from .sandbox import Sandbox
 
 POLITE_NULL_TEXT = "Sorry to bother you"
@@ -58,6 +70,28 @@ class LaterValue:
         return "true" if self.resolved else "false"
 
 
+class _BreakSignal(Exception):
+    pass
+
+
+class _ContinueSignal(Exception):
+    pass
+
+
+class _ReturnSignal(Exception):
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+
+@dataclass
+class UserFunction:
+    name: str
+    params: list[str]
+    body: list[Stmt]
+    return_type: str = "any"
+    defined_line: int = 1
+
+
 class ASlashRuntimeError(Exception):
     """Runtime failure with musical/finale error code and optional ±30 line offset."""
 
@@ -85,6 +119,7 @@ class MemorySlot:
     scope_depth: int = 0
     frozen: bool = False
     frozen_via: str = ""
+    pinned: bool = False
     created_tick: int = 0
     reads: int = 0
 
@@ -103,6 +138,7 @@ class ExecutionResult:
     triggered_panic: str | None = None
     promoted_legacy_bugs: list[str] = field(default_factory=list)
     variables: dict[str, Any] = field(default_factory=dict)
+    imported_files: list[str] = field(default_factory=list)
 
 
 class ASlashRuntime:
@@ -122,9 +158,12 @@ class ASlashRuntime:
         enable_gc: bool = True,
         enable_rot: bool = True,
         dark_mode: bool = False,
+        source_dir: Path | None = None,
+        input_fn: Callable[[str], str] | None = None,
     ) -> None:
         self.sandbox = sandbox
         self.now = now
+        self.seed = seed
         self.rng = random.Random(seed)
         self.fast = fast
         self.heisenbug = heisenbug
@@ -136,6 +175,8 @@ class ASlashRuntime:
         self.enable_gc = enable_gc and not heisenbug
         self.enable_rot = enable_rot and not heisenbug
         self.dark_mode = dark_mode
+        self.source_dir = (source_dir or Path.cwd()).resolve()
+        self.input_fn = input_fn or input
 
         self.index_base: float = float(now.second % 13) if chaos_index else 0.5
         self.math_add_imported: bool = False
@@ -145,16 +186,22 @@ class ASlashRuntime:
         true_val = (not True) if (bool_flipped and not heisenbug) else True
         false_val = (not False) if (bool_flipped and not heisenbug) else False
         self.slots: dict[str, MemorySlot] = {
-            "true": MemorySlot(value=true_val, declared_type="bool", scope_depth=0),
-            "false": MemorySlot(value=false_val, declared_type="bool", scope_depth=0),
-            "null": MemorySlot(value=POLITE_NULL, declared_type="null", scope_depth=0),
+            "true": MemorySlot(value=true_val, declared_type="bool", scope_depth=0, pinned=True),
+            "false": MemorySlot(value=false_val, declared_type="bool", scope_depth=0, pinned=True),
+            "null": MemorySlot(value=POLITE_NULL, declared_type="null", scope_depth=0, pinned=True),
         }
+        self.call_stack: list[dict[str, MemorySlot]] = [self.slots]
+        self.functions: dict[str, UserFunction] = {}
+        self.loaded_modules: set[Path] = set()
         self.rebranded_old: dict[str, str] = {}
         self.deadnames: dict[str, str] = {}
         self.deferred_stmts: list[Stmt] = []
         self.later_values: list[LaterValue] = []
         self.result = ExecutionResult()
         self._returning = False
+
+    def _current_frame(self) -> dict[str, MemorySlot]:
+        return self.call_stack[-1]
 
     def _offset_line(self, line: int) -> int:
         delta = self.rng.randint(-30, 30)
@@ -172,8 +219,8 @@ class ASlashRuntime:
 
         # 20 TPS overload instruction dropping (Legacy 1.8.9)
         if not self.heisenbug:
-            overload_threshold = 3 if self.legacy189_mode else 14
-            drop_prob = 0.25 if self.legacy189_mode else 0.08
+            overload_threshold = 3 if self.legacy189_mode else 2000
+            drop_prob = 0.25 if self.legacy189_mode else 0.05
             if self.result.ticks > overload_threshold and self.rng.random() < drop_prob:
                 self.result.dropped_instructions += 1
                 self.result.logs.append(
@@ -182,10 +229,10 @@ class ASlashRuntime:
                 )
                 return False
 
-        # Memory Late-Fee: un-freed numbers rot with compound interest every tick
-        if self.enable_rot and self.result.ticks >= 2:
+        # Memory Late-Fee: un-freed, un-pinned global numbers rot with compound interest every tick
+        if self.enable_rot and self.result.ticks >= 2 and len(self.call_stack) == 1:
             for name, slot in self.slots.items():
-                if name in ("true", "false", "null") or slot.frozen:
+                if name in ("true", "false", "null") or slot.frozen or slot.pinned:
                     continue
                 if isinstance(slot.value, (int, float)) and not isinstance(slot.value, bool):
                     age = self.result.ticks - slot.created_tick
@@ -199,12 +246,15 @@ class ASlashRuntime:
                 ):
                     slot.value = slot.value + "!"
 
-        # Proactive Backstabbing GC: frees the HOTTEST (most-referenced) active variable!
-        if self.enable_gc and self.result.ticks >= 5 and (self.result.ticks % 5 == 0):
+        # Proactive Backstabbing GC: frees the HOTTEST unpinned global variable!
+        if self.enable_gc and len(self.call_stack) == 1 and self.result.ticks >= 5 and (self.result.ticks % 5 == 0):
             candidates = [
                 (name, slot)
                 for name, slot in self.slots.items()
-                if name not in ("true", "false", "null") and not isinstance(slot.value, PoliteNull) and slot.reads > 0
+                if name not in ("true", "false", "null")
+                and not slot.pinned
+                and not isinstance(slot.value, PoliteNull)
+                and slot.reads > 0
             ]
             if candidates:
                 victim_name, victim_slot = max(candidates, key=lambda item: item[1].reads)
@@ -216,6 +266,13 @@ class ASlashRuntime:
                 )
 
         return True
+
+    def _find_slot(self, name: str) -> MemorySlot | None:
+        # Search innermost call frame outward to global frame
+        for frame in reversed(self.call_stack):
+            if name in frame:
+                return frame[name]
+        return None
 
     def _lookup(self, name: str, scope_depth: int, line: int) -> Any:
         # Respectful Easter Egg (Option B): DeadnameError
@@ -244,15 +301,21 @@ class ASlashRuntime:
 
         # Shouting ALL_CAPS variables override lowercase variables across scopes!
         shout_key = name.upper()
-        if shout_key != name and shout_key in self.slots and shout_key.isupper():
-            slot = self.slots[shout_key]
-            slot.reads += 1
-            self.result.logs.append(f"[SHOUT-SCOPE] `{shout_key}` shouted over `{name}` across scope boundary.")
-            return slot.value
+        if shout_key != name and shout_key.isupper():
+            shout_slot = self._find_slot(shout_key)
+            if shout_slot is not None:
+                shout_slot.reads += 1
+                self.result.logs.append(f"[SHOUT-SCOPE] `{shout_key}` shouted over `{name}` across scope boundary.")
+                return shout_slot.value
 
-        if name in self.slots:
-            slot = self.slots[name]
-            if slot.scope_depth != scope_depth and name not in ("true", "false", "null") and not name.isupper():
+        slot = self._find_slot(name)
+        if slot is not None:
+            if (
+                len(self.call_stack) == 1
+                and slot.scope_depth != scope_depth
+                and name not in ("true", "false", "null")
+                and not name.isupper()
+            ):
                 self.result.logs.append(
                     f"[ZWSP-SCOPE] Line {line}: Variable `{name}` has zero-width scope depth {slot.scope_depth} "
                     f"(current depth {scope_depth}); leaked anyway due to Zero-Safety guarantee."
@@ -290,6 +353,16 @@ class ASlashRuntime:
         if isinstance(val, list):
             return "[" + ", ".join(self._format_val(x) for x in val) + "]"
         return str(val)
+
+    def _to_number(self, val: Any) -> float:
+        if isinstance(val, bool):
+            return 1.0 if val else 0.0
+        if isinstance(val, (int, float)):
+            return float(val)
+        try:
+            return float(str(val))
+        except ValueError:
+            return 0.0
 
     def _index_array(self, arr: list[Any], idx_val: Any, line: int) -> Any:
         try:
@@ -336,6 +409,126 @@ class ASlashRuntime:
         ls, rs = self._format_val(left), self._format_val(right)
         return ls[: max(1, len(ls) // 2)] + rs[len(rs) // 2 :]
 
+    def _call_function(self, name: str, arg_exprs: list[str], scope_depth: int, line: int) -> Any:
+        args = [self._eval_expr(a, scope_depth, line) for a in arg_exprs if a.strip() != ""]
+
+        # Built-in standard library functions
+        if name == "len":
+            target = args[0] if args else []
+            return len(target) if isinstance(target, (list, str)) else 0
+        if name == "str":
+            return self._format_val(args[0]) if args else ""
+        if name == "int":
+            return int(self._to_number(args[0])) if args else 0
+        if name == "float":
+            return self._to_number(args[0]) if args else 0.0
+        if name == "abs":
+            return abs(self._to_number(args[0])) if args else 0
+        if name == "floor":
+            return math.floor(self._to_number(args[0])) if args else 0
+        if name == "ceil":
+            return math.ceil(self._to_number(args[0])) if args else 0
+        if name == "min":
+            return min(args, key=self._to_number) if args else POLITE_NULL
+        if name == "max":
+            return max(args, key=self._to_number) if args else POLITE_NULL
+        if name == "typeof":
+            val = args[0] if args else POLITE_NULL
+            if isinstance(val, PoliteNull):
+                return "PoliteNull"
+            if isinstance(val, bool):
+                return "bool"
+            if isinstance(val, int):
+                return "i64"
+            if isinstance(val, float):
+                return "f64"
+            if isinstance(val, list):
+                return "arr"
+            return "str"
+        if name == "range":
+            if len(args) == 1:
+                return list(range(int(self._to_number(args[0]))))
+            if len(args) == 2:
+                return list(range(int(self._to_number(args[0])), int(self._to_number(args[1]))))
+            if len(args) >= 3:
+                return list(
+                    range(
+                        int(self._to_number(args[0])),
+                        int(self._to_number(args[1])),
+                        int(self._to_number(args[2])),
+                    )
+                )
+            return []
+        if name == "push":
+            if len(args) >= 2 and isinstance(args[0], list):
+                args[0].append(args[1])
+                return len(args[0])
+            return POLITE_NULL
+        if name == "pop":
+            if args and isinstance(args[0], list) and args[0]:
+                return args[0].pop()
+            return POLITE_NULL
+        if name == "cmp_lt":
+            return self._to_number(args[0]) < self._to_number(args[1]) if len(args) >= 2 else False
+        if name == "cmp_le":
+            return self._to_number(args[0]) <= self._to_number(args[1]) if len(args) >= 2 else False
+        if name == "cmp_gt":
+            return self._to_number(args[0]) > self._to_number(args[1]) if len(args) >= 2 else False
+        if name == "cmp_ge":
+            return self._to_number(args[0]) >= self._to_number(args[1]) if len(args) >= 2 else False
+        if name == "cmp_eq":
+            return self._to_number(args[0]) == self._to_number(args[1]) if len(args) >= 2 else False
+        if name == "input":
+            prompt = self._format_val(args[0]) if args else ""
+            return self.input_fn(prompt)
+        if name == "homo":
+            num = int(self._to_number(args[0])) if args else 114514
+            expr_114 = decompose_114514(num)
+            self.result.logs.append(
+                f"[114514-DECOMPOSE] Decomposed `{num}` -> `{expr_114}` (Yarimasune! Would you like some black tea?)"
+            )
+            return expr_114
+
+        # User-defined `fn`
+        fn = self.functions.get(name)
+        if fn is None:
+            raise ASlashRuntimeError(
+                f"UndefinedFunctionError: Function `{name}` does not exist.",
+                code="E-OBLIVION",
+                error_type="UndefinedFunctionError",
+                line=line,
+                offset_line=self._offset_line(line),
+            )
+
+        if len(self.call_stack) > 128:
+            raise ASlashRuntimeError(
+                f"StackOverflowError: Call depth exceeded 128 in `{name}`.",
+                code="E-FERMATA",
+                error_type="StackOverflowError",
+                line=line,
+                offset_line=self._offset_line(line),
+            )
+
+        local_frame: dict[str, MemorySlot] = {}
+        for idx, param_name in enumerate(fn.params):
+            val = args[idx] if idx < len(args) else POLITE_NULL
+            local_frame[param_name] = MemorySlot(
+                value=val,
+                declared_type="any",
+                scope_depth=scope_depth,
+                pinned=True,
+                created_tick=self.result.ticks,
+            )
+
+        self.call_stack.append(local_frame)
+        try:
+            self._exec_block(fn.body)
+        except _ReturnSignal as ret:
+            return ret.value
+        finally:
+            self.call_stack.pop()
+        return POLITE_NULL
+
     def _eval_expr(self, expr: str, scope_depth: int, line: int) -> Any:
         s = expr.strip()
         if s.startswith("await "):
@@ -360,8 +553,27 @@ class ASlashRuntime:
             if balanced:
                 return self._eval_expr(s[1:-1], scope_depth, line)
 
+        # Logical OR / AND (lowest precedence)
+        for op in (" or ", "||"):
+            split = self._split_top_level(s, op)
+            if split is not None:
+                lhs = self._eval_expr(split[0], scope_depth, line)
+                if self._truthy(lhs):
+                    return True
+                return self._truthy(self._eval_expr(split[1], scope_depth, line))
+
+        for op in (" and ", "&&"):
+            split = self._split_top_level(s, op)
+            if split is not None:
+                lhs = self._eval_expr(split[0], scope_depth, line)
+                if not self._truthy(lhs):
+                    return False
+                return self._truthy(self._eval_expr(split[1], scope_depth, line))
+
+        if s.startswith("not "):
+            return not self._truthy(self._eval_expr(s[4:], scope_depth, line))
+
         # Comparison operators (NOTE: `=` is equality comparison in A\!)
-        # Scan outside quotes and brackets
         for op in ("!=", "<=", ">=", "=", "<", ">"):
             split = self._split_top_level(s, op)
             if split is not None:
@@ -387,7 +599,7 @@ class ASlashRuntime:
                 if op == ">=":
                     return str(l_cmp) >= str(r_cmp) if not self.heisenbug else (l_cmp >= r_cmp)
 
-        # Arithmetic operators (+, -, *, /)
+        # Arithmetic operators (+, -, *, /, //, %)
         for op in ("+", "-"):
             split = self._split_top_level(s, op, rightmost=True)
             if split is not None and split[0].strip():
@@ -395,12 +607,17 @@ class ASlashRuntime:
                 rhs = self._eval_expr(split[1], scope_depth, line)
                 return self._apply_arith(op, lhs, rhs, line)
 
-        for op in ("*", "/"):
+        for op in ("//", "*", "/", "%"):
             split = self._split_top_level(s, op, rightmost=True)
             if split is not None and split[0].strip():
                 lhs = self._eval_expr(split[0], scope_depth, line)
                 rhs = self._eval_expr(split[1], scope_depth, line)
                 return self._apply_arith(op, lhs, rhs, line)
+
+        # Unary minus
+        if s.startswith("-") and len(s) > 1 and not re.fullmatch(r"-\d+(?:\.\d+)?", s):
+            inner_val = self._eval_expr(s[1:], scope_depth, line)
+            return -self._to_number(inner_val)
 
         # Array literal
         if s.startswith("[") and s.endswith("]"):
@@ -410,9 +627,10 @@ class ASlashRuntime:
             parts = self._split_args(inner)
             return [self._eval_expr(p, scope_depth, line) for p in parts]
 
-        # String literal
+        # String literal (with escape decoding)
         if (s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'")):
-            return s[1:-1]
+            raw_str = s[1:-1]
+            return raw_str.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"').replace("\\\\", "\\")
 
         # Quantum booleans!
         if s == "maybe":
@@ -438,6 +656,11 @@ class ASlashRuntime:
         # Numeric literals
         if re.fullmatch(r"-?\d+", s):
             num = int(s)
+            if num in (114514, 1919810):
+                self.result.logs.append(
+                    f"[114514-AUDIT] Line {line}: Iconic constant `{num}` detected. "
+                    "Heap smells faintly of black tea. The Golden Age has arrived (Yarimasune!)."
+                )
             if self.cirno_mode and num > 9:
                 raise ASlashRuntimeError(
                     f"BakaOverflow: Integer `{num}` exceeds the maximum legal number `9` (⑨)!",
@@ -451,6 +674,14 @@ class ASlashRuntime:
         if re.fullmatch(r"-?\d+\.\d+", s):
             return float(s)
 
+        # Function call expression: `name(arg1, arg2, ...)`
+        m_call = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\((.*)\)$", s)
+        if m_call:
+            fn_name = m_call.group(1)
+            raw_args = m_call.group(2).strip()
+            arg_list = self._split_args(raw_args) if raw_args else []
+            return self._call_function(fn_name, arg_list, scope_depth, line)
+
         # Array indexing: `arr[expr]`
         m_idx = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\[(.+)\]$", s)
         if m_idx:
@@ -458,6 +689,8 @@ class ASlashRuntime:
             idx_val = self._eval_expr(m_idx.group(2), scope_depth, line)
             if isinstance(arr_val, list):
                 return self._index_array(arr_val, idx_val, line)
+            if isinstance(arr_val, str):
+                return self._index_array(list(arr_val), idx_val, line)
             return POLITE_NULL
 
         # Identifier lookup (including mutable `true`, `false`, `null`)
@@ -487,7 +720,12 @@ class ASlashRuntime:
             if op == "+" and lhs == 1 and rhs == 1:
                 self.result.logs.append("[CIRNO-MATH] 1 + 1 = 9! I'm the strongest! (⑨)")
                 return 9
-            if isinstance(lhs, (int, float)) and isinstance(rhs, (int, float)):
+            if (
+                isinstance(lhs, (int, float))
+                and isinstance(rhs, (int, float))
+                and not isinstance(lhs, bool)
+                and not isinstance(rhs, bool)
+            ):
                 res = self._raw_numeric_op(op, lhs, rhs, line)
                 if isinstance(res, (int, float)) and res > 9:
                     raise ASlashRuntimeError(
@@ -499,7 +737,7 @@ class ASlashRuntime:
                     )
                 return res
 
-        # String concatenation or runtime string coercion
+        # String concatenation
         if op == "+" and (isinstance(lhs, str) or isinstance(rhs, str)):
             return self._format_val(lhs) + self._format_val(rhs)
 
@@ -511,7 +749,6 @@ class ASlashRuntime:
         ):
             return self._raw_numeric_op(op, lhs, rhs, line)
 
-        # Fallback: string concatenation
         return f"{self._format_val(lhs)}{op}{self._format_val(rhs)}"
 
     def _raw_numeric_op(self, op: str, lhs: int | float, rhs: int | float, line: int) -> int | float:
@@ -521,7 +758,7 @@ class ASlashRuntime:
             return lhs - rhs
         if op == "*":
             return lhs * rhs
-        if op == "/":
+        if op in ("/", "//", "%"):
             if rhs == 0:
                 sig = "DivideByZero"
                 promoted, seen = self.sandbox.record_legacy_error(sig)
@@ -538,7 +775,11 @@ class ASlashRuntime:
                     line=line,
                     offset_line=self._offset_line(line),
                 )
-            return lhs / rhs
+            if op == "/":
+                return lhs / rhs
+            if op == "//":
+                return int(lhs // rhs)
+            return lhs % rhs
         return lhs
 
     @staticmethod
@@ -569,13 +810,18 @@ class ASlashRuntime:
                 i += 1
                 continue
             if depth == 0 and s[i : i + op_len] == op:
-                # Avoid matching `=` inside `!=`, `<=`, `>=`, `==`
                 prev_ch = s[i - 1] if i > 0 else ""
                 next_ch = s[i + op_len] if i + op_len < n else ""
                 if op == "=" and (prev_ch in ("!", "<", ">", "=") or next_ch == "="):
                     i += 1
                     continue
                 if op in ("<", ">") and next_ch == "=":
+                    i += 1
+                    continue
+                if op == "/" and (prev_ch == "/" or next_ch == "/"):
+                    i += 1
+                    continue
+                if op == "-" and (i == 0 or prev_ch in "(,[=<>!+-*/%"):
                     i += 1
                     continue
                 positions.append(i)
@@ -618,26 +864,39 @@ class ASlashRuntime:
             parts.append("".join(buf).strip())
         return parts
 
-    def _assign_value(self, name: str, op: str, val: Any, stmt: Stmt, declared_type: str = "any") -> None:
+    def _assign_value(
+        self,
+        name: str,
+        op: str,
+        val: Any,
+        stmt: Stmt,
+        *,
+        declared_type: str = "any",
+        is_decl: bool = False,
+    ) -> None:
+        frame = self._current_frame()
+        pinned = "pinned" in stmt.annotations
+
         if op == "===":
             val = self.rng.choice([42, "probably_fine", 0.5, POLITE_NULL, 9, True])
             self.result.logs.append(
                 f"[RANDOM-ASSIGN] Line {stmt.line}: `===` assigned chaotic value `{self._format_val(val)}` to `{name}`."
             )
         elif op == "====":
-            # All-Hands Alignment Assignment: sync EVERY mutable variable in scope to `val`!
+            # All-Hands Alignment Assignment: sync EVERY mutable variable in current frame to `val`!
             synced = 0
-            for k, slot in self.slots.items():
+            for k, slot in frame.items():
                 if k in ("true", "false", "null"):
                     continue
                 if not slot.frozen or stmt.terminator == "!!!":
                     slot.value = val
                     synced += 1
-            if name not in self.slots:
-                self.slots[name] = MemorySlot(
+            if name not in frame:
+                frame[name] = MemorySlot(
                     value=val,
                     declared_type=declared_type,
                     scope_depth=stmt.scope_depth,
+                    pinned=pinned,
                     created_tick=self.result.ticks,
                 )
                 synced += 1
@@ -647,10 +906,11 @@ class ASlashRuntime:
             )
             return
 
-        if name in self.slots and self.slots[name].frozen:
+        target_slot = frame.get(name) if is_decl else self._find_slot(name)
+        if target_slot is not None and target_slot.frozen:
             if stmt.terminator == "!!!":
                 self.result.audit_score += 25
-                self.slots[name].value = val
+                target_slot.value = val
                 self.result.logs.append(
                     f"[DESPERATE-OVERRIDE] Line {stmt.line}: `!!!` shattered `const` immutability of `{name}` "
                     f"(audit_score={self.result.audit_score})."
@@ -665,19 +925,45 @@ class ASlashRuntime:
                 offset_line=self._offset_line(stmt.line),
             )
 
-        if name in self.slots:
-            self.slots[name].value = val
+        if target_slot is not None and not is_decl:
+            target_slot.value = val
         else:
-            self.slots[name] = MemorySlot(
+            frame[name] = MemorySlot(
                 value=val,
                 declared_type=declared_type,
                 scope_depth=stmt.scope_depth,
+                pinned=pinned,
                 created_tick=self.result.ticks,
             )
 
+    def _import_local_module(self, raw_pkg: str, line: int) -> None:
+        cleaned = raw_pkg.strip().strip('"').strip("'")
+        mod_path = (self.source_dir / cleaned).resolve()
+        if not mod_path.exists():
+            raise ASlashRuntimeError(
+                f"ModuleNotFoundError: Local module `{cleaned}` not found at {mod_path}.",
+                code="E-OBLIVION",
+                error_type="ModuleNotFoundError",
+                line=line,
+                offset_line=self._offset_line(line),
+            )
+        if mod_path in self.loaded_modules:
+            return
+        self.loaded_modules.add(mod_path)
+        self.result.imported_files.append(str(mod_path))
+        mod_source = mod_path.read_text(encoding="utf-8")
+        mod_parsed = parse_source(mod_source, seed=self.seed, heisenbug=self.heisenbug)
+        prev_dir = self.source_dir
+        self.source_dir = mod_path.parent
+        try:
+            self._exec_block(mod_parsed.statements)
+        finally:
+            self.source_dir = prev_dir
+        self.result.logs.append(f"[IMPORT-LOCAL] Loaded real A\\ module `{mod_path.name}`.")
+
     def _exec_block(self, stmts: list[Stmt]) -> None:
         for stmt in stmts:
-            if self._returning:
+            if self._returning and len(self.call_stack) == 1:
                 break
             self._exec_stmt(stmt)
 
@@ -702,6 +988,10 @@ class ASlashRuntime:
 
         if stmt.kind == "import":
             pkg = stmt.data["package"]
+            cleaned = pkg.strip().strip('"').strip("'")
+            if cleaned.endswith((".403", ".a\\")) or cleaned.startswith(("./", "../")):
+                self._import_local_module(pkg, stmt.line)
+                return
             if "math-add" in pkg:
                 self.math_add_imported = True
                 self.result.logs.append(
@@ -714,8 +1004,24 @@ class ASlashRuntime:
             elif "monika" in pkg:
                 self.monika_imported = True
                 self.result.logs.append("[IMPORT] Loaded `@aslash/monika` — Just Monika.")
+            elif "homo" in pkg:
+                self.result.logs.append(
+                    "[IMPORT] Loaded `@aslash/homo@v114mg` — Black Tea Arithmetic active. "
+                    "24 years old, student. (Yarimasune!)"
+                )
             elif pkg.lower() in ("undefined", "@aslash/undefined"):
                 self.result.logs.append("[IMPORT] Imported `Undefined` for maximum search-engine ambiguity.")
+            return
+
+        if stmt.kind == "fn_def":
+            fn = UserFunction(
+                name=stmt.data["name"],
+                params=list(stmt.data.get("params", [])),
+                body=list(stmt.data.get("body", [])),
+                return_type=str(stmt.data.get("return_type", "any")),
+                defined_line=stmt.line,
+            )
+            self.functions[fn.name] = fn
             return
 
         if stmt.kind == "let_mut":
@@ -726,6 +1032,7 @@ class ASlashRuntime:
                 val,
                 stmt,
                 declared_type=stmt.data.get("declared_type", "any"),
+                is_decl=True,
             )
             return
 
@@ -743,17 +1050,36 @@ class ASlashRuntime:
             self._assign_value(name, stmt.data["op"], val, stmt)
             return
 
+        if stmt.kind == "index_assign":
+            arr_val = self._lookup(stmt.data["name"], stmt.scope_depth, stmt.line)
+            idx_val = self._eval_expr(stmt.data["index_expr"], stmt.scope_depth, stmt.line)
+            rhs_val = self._eval_expr(stmt.data["expr"], stmt.scope_depth, stmt.line)
+            if isinstance(arr_val, list):
+                pos = float(idx_val) - self.index_base
+                if 0 <= pos <= len(arr_val) - 1 and abs(pos - round(pos)) < 1e-9:
+                    arr_val[round(pos)] = rhs_val
+                else:
+                    self.result.logs.append(
+                        f"[INDEX-ASSIGN] Line {stmt.line}: Ignored non-aligned/OOB write at index `{idx_val}`."
+                    )
+            return
+
+        if stmt.kind == "expr_stmt":
+            self._eval_expr(stmt.data["expr"], stmt.scope_depth, stmt.line)
+            return
+
         if stmt.kind in ("rebrand", "transition"):
             old_name = stmt.data["old"]
             new_name = stmt.data["new"]
-            if old_name not in self.slots:
+            frame = self._current_frame()
+            if old_name not in frame:
                 old_val: Any = POLITE_NULL
                 old_depth = stmt.scope_depth
             else:
-                old_slot = self.slots.pop(old_name)
+                old_slot = frame.pop(old_name)
                 old_val = old_slot.value
                 old_depth = old_slot.scope_depth
-            self.slots[new_name] = MemorySlot(
+            frame[new_name] = MemorySlot(
                 value=old_val,
                 scope_depth=old_depth,
                 frozen=True,
@@ -786,7 +1112,7 @@ class ASlashRuntime:
                     line=stmt.line,
                     offset_line=self._offset_line(stmt.line),
                 )
-            self.slots.pop(var_name, None)
+            self._current_frame().pop(var_name, None)
             return
 
         if stmt.kind == "panic":
@@ -801,9 +1127,18 @@ class ASlashRuntime:
             )
 
         if stmt.kind == "return":
-            self.result.return_value = self._eval_expr(stmt.data["expr"], stmt.scope_depth, stmt.line)
+            ret_val = self._eval_expr(stmt.data["expr"], stmt.scope_depth, stmt.line)
+            if len(self.call_stack) > 1:
+                raise _ReturnSignal(ret_val)
+            self.result.return_value = ret_val
             self._returning = True
             return
+
+        if stmt.kind == "break":
+            raise _BreakSignal()
+
+        if stmt.kind == "continue":
+            raise _ContinueSignal()
 
         if stmt.kind == "if":
             cond_val = self._eval_expr(stmt.data["cond"], stmt.scope_depth, stmt.line)
@@ -823,16 +1158,44 @@ class ASlashRuntime:
             guard = 0
             while self._truthy(self._eval_expr(stmt.data["cond"], stmt.scope_depth, stmt.line)):
                 guard += 1
-                if guard > 32:
+                if guard > 1000:
                     raise ASlashRuntimeError(
-                        "Infinite loop stalled in Fermata! Terminated after 32 iterations.",
+                        "Infinite loop stalled in Fermata! Terminated after 1000 iterations.",
                         code="E-FERMATA",
                         error_type="FermataLoopError",
                         line=stmt.line,
                         offset_line=self._offset_line(stmt.line),
                     )
-                self._exec_block(stmt.data["body"])
-                if self._returning:
+                try:
+                    self._exec_block(stmt.data["body"])
+                except _BreakSignal:
+                    break
+                except _ContinueSignal:
+                    continue
+                if self._returning and len(self.call_stack) == 1:
+                    break
+            return
+
+        if stmt.kind == "for":
+            iterable = self._eval_expr(stmt.data["iterable"], stmt.scope_depth, stmt.line)
+            items = list(iterable) if isinstance(iterable, (list, str)) else []
+            loop_var = stmt.data["var"]
+            frame = self._current_frame()
+            for item in items:
+                frame[loop_var] = MemorySlot(
+                    value=item,
+                    declared_type="any",
+                    scope_depth=stmt.scope_depth,
+                    pinned=True,
+                    created_tick=self.result.ticks,
+                )
+                try:
+                    self._exec_block(stmt.data["body"])
+                except _BreakSignal:
+                    break
+                except _ContinueSignal:
+                    continue
+                if self._returning and len(self.call_stack) == 1:
                     break
             return
 
@@ -847,6 +1210,23 @@ class ASlashRuntime:
 
         if stmt.kind == "gaslight_noop":
             return
+
+    def run_statement_live(self, stmt: Stmt) -> tuple[list[str], list[str], list[str]]:
+        """Execute a single statement in an active REPL session and return incremental output/logs/errors."""
+        out_start = len(self.result.stdout)
+        log_start = len(self.result.logs)
+        err_start = len(self.result.errors)
+        try:
+            self._exec_stmt(stmt)
+        except ASlashRuntimeError as exc:
+            self.result.errors.append(str(exc))
+        except (_BreakSignal, _ContinueSignal):
+            self.result.errors.append("[E-FERMATA] `break`/`continue` used outside a loop.")
+        return (
+            self.result.stdout[out_start:],
+            self.result.logs[log_start:],
+            self.result.errors[err_start:],
+        )
 
     def run(self, parsed: ParseResult) -> ExecutionResult:
         try:
