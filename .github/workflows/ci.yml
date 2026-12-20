@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  lint-and-typecheck:
+    name: Lint & Typecheck (Ubuntu / Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync dev dependencies
+        run: uv sync --no-build-isolation --group dev
+
+      - name: Ruff lint
+        run: uv run ruff check src tests benchmarks scripts
+
+      - name: Ruff format check
+        run: uv run ruff format --check src tests benchmarks scripts
+
+      - name: Pyrefly static type check
+        run: uv run pyrefly check src tests benchmarks scripts
+
+  test:
+    name: Test & Self-Host (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync dev dependencies
+        run: uv sync --no-build-isolation --group dev
+
+      - name: Run pytest suite (includes sandbox safety & 3-stage bootstrap)
+        run: uv run pytest -v
+
+      - name: Smoke test CLI (--demo-all & bootstrap)
+        run: |
+          uv run aslash --demo-all --seed 42
+          uv run aslash --fake-time "2026-12-21 10:00" bootstrap
+          uv run aslash --reset-sandbox
