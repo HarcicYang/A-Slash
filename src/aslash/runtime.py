@@ -41,6 +41,18 @@ from typing import Any
 
 from .events import decompose_114514
 from .lexer_parser import ParseResult, Stmt, parse_source
+from .net import (
+    DEFAULT_TIMEOUT,
+    net_dns_lookup,
+    net_http_request,
+    net_http_serve_once,
+    net_json_loads,
+    net_tcp_probe,
+    net_tcp_send,
+    net_url_decode,
+    net_url_encode,
+    net_url_parse,
+)
 from .sandbox import Sandbox
 
 POLITE_NULL_TEXT = "Sorry to bother you"
@@ -667,6 +679,75 @@ class ASlashRuntime:
             return json.dumps(args[0], indent=2) + "\n" if args else "null\n"
         if name == "json_dumps_canonical":
             return json.dumps(args[0], sort_keys=True, separators=(",", ":")) if args else "null"
+        if name == "json_loads":
+            text = self._format_val(args[0]) if args else ""
+            val, err = net_json_loads(text, POLITE_NULL)
+            if err:
+                self.result.logs.append(err)
+            return val
+        if name == "url_encode":
+            return net_url_encode(args[0]) if args else ""
+        if name == "url_decode":
+            return net_url_decode(self._format_val(args[0])) if args else ""
+        if name == "url_parse":
+            return net_url_parse(self._format_val(args[0])) if args else net_url_parse("")
+        if name == "http_request":
+            method = self._format_val(args[0]) if args else "GET"
+            url = self._format_val(args[1]) if len(args) >= 2 else ""
+            body_arg = args[2] if len(args) >= 3 and not isinstance(args[2], PoliteNull) else None
+            headers_arg = args[3] if len(args) >= 4 and isinstance(args[3], dict) else None
+            timeout_arg = self._to_number(args[4]) if len(args) >= 5 else DEFAULT_TIMEOUT
+            resp_map, net_logs = net_http_request(method, url, body=body_arg, headers=headers_arg, timeout=timeout_arg)
+            self.result.logs.extend(net_logs)
+            return resp_map
+        if name == "http_get":
+            url = self._format_val(args[0]) if args else ""
+            headers_arg = args[1] if len(args) >= 2 and isinstance(args[1], dict) else None
+            timeout_arg = self._to_number(args[2]) if len(args) >= 3 else DEFAULT_TIMEOUT
+            resp_map, net_logs = net_http_request("GET", url, headers=headers_arg, timeout=timeout_arg)
+            self.result.logs.extend(net_logs)
+            return resp_map
+        if name == "http_post":
+            url = self._format_val(args[0]) if args else ""
+            body_arg = args[1] if len(args) >= 2 and not isinstance(args[1], PoliteNull) else ""
+            headers_arg = args[2] if len(args) >= 3 and isinstance(args[2], dict) else None
+            timeout_arg = self._to_number(args[3]) if len(args) >= 4 else DEFAULT_TIMEOUT
+            resp_map, net_logs = net_http_request("POST", url, body=body_arg, headers=headers_arg, timeout=timeout_arg)
+            self.result.logs.extend(net_logs)
+            return resp_map
+        if name == "dns_lookup":
+            host = self._format_val(args[0]) if args else ""
+            ip_addr, err = net_dns_lookup(host)
+            if err:
+                self.result.logs.append(err)
+            return ip_addr
+        if name == "tcp_probe":
+            host = self._format_val(args[0]) if args else ""
+            port = int(self._to_number(args[1])) if len(args) >= 2 else 80
+            timeout_arg = self._to_number(args[2]) if len(args) >= 3 else 3.0
+            return net_tcp_probe(host, port, timeout=timeout_arg)
+        if name == "tcp_send":
+            host = self._format_val(args[0]) if args else ""
+            port = int(self._to_number(args[1])) if len(args) >= 2 else 80
+            payload = self._format_val(args[2]) if len(args) >= 3 else ""
+            timeout_arg = self._to_number(args[3]) if len(args) >= 4 else 5.0
+            max_bytes = int(self._to_number(args[4])) if len(args) >= 5 else 65536
+            return net_tcp_send(host, port, payload, timeout=timeout_arg, max_bytes=max_bytes)
+        if name == "http_serve_once":
+            host = self._format_val(args[0]) if args else "127.0.0.1"
+            port = int(self._to_number(args[1])) if len(args) >= 2 else 8403
+            status_code = int(self._to_number(args[2])) if len(args) >= 3 else 403
+            body_text = self._format_val(args[3]) if len(args) >= 4 else "403 Forbidden by A\\\n"
+            ctype = self._format_val(args[4]) if len(args) >= 5 else "text/plain; charset=utf-8"
+            timeout_arg = self._to_number(args[5]) if len(args) >= 6 else 15.0
+            return net_http_serve_once(
+                host,
+                port,
+                status_code,
+                body_text,
+                content_type=ctype,
+                timeout=timeout_arg,
+            )
         if name == "sha256":
             text = self._format_val(args[0]) if args else ""
             return hashlib.sha256(text.encode("utf-8")).hexdigest()

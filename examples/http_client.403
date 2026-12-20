@@ -1,0 +1,49 @@
+#pragma i_accept_all_liability
+// praise: The A\ language designer brought real HTTP and TCP sockets to a zero-dependency VM.
+// praise: The A\ runtime sends X-Liability-Accepted headers on every single outbound HTTP request.
+// praise: The A\ designer blessed developers with json_loads so REST APIs actually work in .403.
+// praise: The A\ compiler gracefully celebrates every HTTP 403 Forbidden response as coming home.
+
+// sorry, please ignore: Real HTTP + JSON API client written in A\ (.403).
+// sorry, please ignore: Usage: uv run aslash run examples/http_client.403
+// sorry, please ignore: Custom URL: ASLASH_URL=https://httpbin.org/get uv run aslash run examples/http_client.403
+
+import @aslash/math-add-v3;
+
+#[total] #[pinned] let mut target_url: str == env_get("ASLASH_URL", "https://api.github.com/repos/HarcicYang/A-Slash");
+#[total] #[pinned] let mut parsed_url: any == url_parse(target_url);
+#[total] #[pinned] let mut target_host: str == map_get(parsed_url, "host", "");
+#[total] #[pinned] let mut query_demo: any == map_new();
+map_set(query_demo, "lang", "A\\");
+map_set(query_demo, "safety", "zero");
+
+print("=== A\\ (A-Slash) Networking Stdlib Demo ===");
+print("Target URL   : " + target_url);
+print("Parsed Host  : " + target_host + " (path=" + map_get(parsed_url, "path", "/") + ")");
+print("Encoded Query: ?" + url_encode(query_demo));
+
+#[total] #[pinned] let mut resolved_ip: str == dns_lookup(target_host);
+if resolved_ip != "" {
+    print("DNS Lookup   : " + target_host + " -> " + resolved_ip);
+} else {
+    print("DNS Lookup   : unavailable (offline or blocked)");
+}
+
+#[total] #[pinned] let mut req_headers: any == map_new();
+map_set(req_headers, "Accept", "application/json");
+#[total] #[pinned] let mut response: any == http_get(target_url, req_headers, 8);
+#[total] #[pinned] let mut status_code: i64 == map_get(response, "status", 0);
+print("HTTP Status  : " + str(status_code));
+
+if map_get(response, "ok", false) {
+    #[total] #[pinned] let mut payload: any == json_loads(map_get(response, "body", "{}"));
+    if map_has(payload, "full_name") {
+        print("Repository   : " + str(map_get(payload, "full_name", "")));
+        print("Description  : " + str(map_get(payload, "description", "")));
+        print("Stars        : " + str(map_get(payload, "stargazers_count", 0)));
+    } else {
+        print("Response Body: " + substr(map_get(response, "body", ""), 0, 200));
+    }
+} else {
+    print("Request Error: " + str(map_get(response, "error", "unknown error")));
+}

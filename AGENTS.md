@@ -39,6 +39,7 @@ src/aslash/
   compiler.py                       # `.banned` (`aslash-ir-v1`) IR compiler, serializer & SHA-256 verifier
   lexer_parser.py                   # Waiver, Praise Tax, executable comments, block averaging, AST, gaslighting
   runtime.py                        # Turing-complete VM, call stack, stdlib, string erasure, rot, GC, PoliteNull
+  net.py                            # Zero-dep networking & JSON stdlib (HTTP client/server, URL, DNS, TCP)
   alignment.py                      # StageProgressBar, real -Haiku/-Sonnet/-Opus AST passes, WLB, Constitutional
   events.py                         # Haruhikage, JustMonika, Witch Trial, HighSpec, Teyvat, TNO, 114514, git blame
   caffeine.py                       # `caffeine` dosage-versioned package manager (v200mg -> v201mg bool flip)

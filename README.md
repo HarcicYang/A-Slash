@@ -114,6 +114,7 @@ uv run aslash run examples/game_2048.403
 uv run aslash --no-heisenbug --seed 42 run examples/fibonacci.403
 uv run aslash --no-heisenbug --seed 42 run examples/fizzbuzz.403
 uv run aslash --no-heisenbug --seed 42 run examples/multi_module/app.403
+uv run aslash --no-heisenbug --seed 42 run examples/http_client.403
 uv run aslash --no-heisenbug --seed 42 run examples/black_tea_114514.403
 uv run aslash --no-heisenbug --seed 42 build examples/fibonacci.403
 uv run aslash --no-heisenbug --seed 42 run .aslash_sandbox/artifacts/fibonacci.banned

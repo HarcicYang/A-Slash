@@ -185,7 +185,8 @@ SpellCard {
 | **数组操作** | `range(stop)` / `range(start, stop[, step])`、`push(arr, val)`、`pop(arr)` |
 | **字符串操作** | `split(s, sep)`、`join(arr, sep)`、`trim(s)`、`lstrip(s[, chars])`、`rstrip(s[, chars])`、`startswith(s, pre)`、`endswith(s, suf)`、`contains(hay, needle)`、`index_of(s, sub)`、`substr(s, start[, end])`、`replace(s, old, new)`、`lower(s)`、`upper(s)` |
 | **Map 符号表** | `map_new()`、`map_get(m, k[, default])`、`map_set(m, k, v)`、`map_has(m, k)`、`map_keys(m)` |
-| **JSON / 哈希 / 沙盒 I/O** | `json_dumps(x)`、`json_dumps_canonical(x)`、`sha256(text)`、`env_get(key[, default])`、`path_name(p)`、`path_parent(p)`、`read_file(path)`、`write_sandbox_artifact(stem, content)` |
+| **JSON / 哈希 / 沙盒 I/O** | `json_dumps(x)`、`json_dumps_canonical(x)`、`json_loads(text)`、`sha256(text)`、`env_get(key[, default])`、`path_name(p)`、`path_parent(p)`、`read_file(path)`、`write_sandbox_artifact(stem, content)` |
+| **网络库（HTTP / TCP / DNS）** | `http_get(url[, headers[, timeout]])`、`http_post(url[, body[, headers[, timeout]]])`、`http_request(method, url[, body[, headers[, timeout]]])`、`http_serve_once(host, port, status, body[, ctype[, timeout]])`、`url_parse(url)`、`url_encode(data)`、`url_decode(text)`、`dns_lookup(host)`、`tcp_probe(host, port[, timeout])`、`tcp_send(host, port, payload[, timeout[, max_bytes]])` |
 
 ---
 

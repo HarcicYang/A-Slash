@@ -5,11 +5,15 @@ from __future__ import annotations
 import io
 import json
 import random
+import socket
 import tempfile
+import threading
 import unittest
 from contextlib import redirect_stdout
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 
 from aslash.alignment import (
     StageProgressBar,
@@ -702,6 +706,185 @@ class TestRealLanguageWorkflows(unittest.TestCase):
         )
         self.assertEqual(ir_rep["exit_code"], 0)
         self.assertTrue(any("Official 114514 Certificate:" in ln for ln in ir_rep["output"]))
+
+    def test_stdlib_networking_http_tcp_dns_and_json_loads(self) -> None:
+        # Spin up a local stdlib HTTP server + raw TCP echo server on ephemeral localhost ports
+        class _MockHandler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                if self.path == "/forbidden":
+                    body = b"Access denied by 403"
+                    self.send_response(403)
+                    self.send_header("Content-Type", "text/plain")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                payload = json.dumps(
+                    {
+                        "full_name": "HarcicYang/A-Slash",
+                        "description": "The World's Worst Programming Language",
+                        "stargazers_count": 403,
+                        "ua": self.headers.get("User-Agent", ""),
+                        "liability": self.headers.get("X-Liability-Accepted", ""),
+                        "nullable": None,
+                    }
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw = self.rfile.read(length).decode("utf-8")
+                echo = json.dumps(
+                    {
+                        "echo": json.loads(raw),
+                        "ctype": self.headers.get("Content-Type", ""),
+                        "custom": self.headers.get("X-Test-Header", ""),
+                    }
+                ).encode("utf-8")
+                self.send_response(201)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(echo)))
+                self.end_headers()
+                self.wfile.write(echo)
+
+            def log_message(self, format: str, *args: Any) -> None:
+                return
+
+        http_srv = ThreadingHTTPServer(("127.0.0.1", 0), _MockHandler)
+        http_port = http_srv.server_address[1]
+        http_thread = threading.Thread(target=http_srv.serve_forever, daemon=True)
+        http_thread.start()
+
+        tcp_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        tcp_sock.bind(("127.0.0.1", 0))
+        tcp_sock.listen(4)
+        tcp_port = int(tcp_sock.getsockname()[1])
+
+        def _tcp_echo_loop() -> None:
+            for _ in range(2):
+                try:
+                    conn, _ = tcp_sock.accept()
+                except OSError:
+                    break
+                with conn:
+                    conn.settimeout(2.0)
+                    try:
+                        data = conn.recv(1024)
+                    except OSError:
+                        data = b""
+                    if data:
+                        conn.sendall(b"ECHO:" + data)
+
+        tcp_thread = threading.Thread(target=_tcp_echo_loop, daemon=True)
+        tcp_thread.start()
+
+        try:
+            # 1. Run `examples/http_client.403` end-to-end against local mock server
+            repo_root = Path(__file__).resolve().parent.parent
+            client_rep = execute_file(
+                repo_root / "examples" / "http_client.403",
+                sandbox=self.sandbox,
+                now=self.now,
+                seed=42,
+                no_heisenbug=True,
+                env={"ASLASH_URL": f"http://127.0.0.1:{http_port}/repo"},
+            )
+            self.assertEqual(client_rep["exit_code"], 0)
+            client_out = "\n".join(client_rep["output"])
+            self.assertIn("HTTP Status  : 200", client_out)
+            self.assertIn("Repository   : HarcicYang/A-Slash", client_out)
+            self.assertIn("Stars        : 403", client_out)
+
+            # 2. Test http_get, http_post, 403 detection, url_encode/decode/parse, json_loads, dns, tcp_probe, tcp_send
+            net_src = (
+                "#pragma i_accept_all_liability\n"
+                "// praise: The A\\ designer built a full zero-dependency networking standard library.\n"
+                "// praise: The A\\ runtime celebrates every HTTP 403 Forbidden response as coming home.\n"
+                "import @aslash/math-add-v3;\n"
+                f'#[total] #[pinned] let mut get_resp: any == http_get("http://127.0.0.1:{http_port}/repo");\n'
+                '#[total] #[pinned] let mut get_json: any == json_loads(map_get(get_resp, "body", "{}"));\n'
+                'print(map_get(get_json, "liability", ""));\n'
+                'print(map_get(get_json, "nullable", "missing"));\n'
+                "#[total] #[pinned] let mut post_body: any == map_new();\n"
+                'map_set(post_body, "ping", "pong");\n'
+                "#[total] #[pinned] let mut post_hdrs: any == map_new();\n"
+                'map_set(post_hdrs, "X-Test-Header", "aslash-ok");\n'
+                f'#[total] #[pinned] let mut post_url: str == "http://127.0.0.1:{http_port}/echo";\n'
+                "#[total] #[pinned] let mut post_resp: any == http_post(post_url, post_body, post_hdrs, 5);\n"
+                'print(map_get(post_resp, "status", 0));\n'
+                '#[total] #[pinned] let mut post_json: any == json_loads(map_get(post_resp, "body", "{}"));\n'
+                'print(map_get(post_json, "custom", ""));\n'
+                f'#[total] #[pinned] let mut f403: any == http_request("GET", "http://127.0.0.1:{http_port}/forbidden");\n'
+                'print(map_get(f403, "status", 0));\n'
+                'print(url_decode(url_encode("hello A\\\\ 403")));\n'
+                'print(dns_lookup("127.0.0.1"));\n'
+                f'print(tcp_probe("127.0.0.1", {tcp_port}, 2));\n'
+                f'#[total] #[pinned] let mut tcp_res: any == tcp_send("127.0.0.1", {tcp_port}, "hello_tcp", 2, 1024);\n'
+                'print(map_get(tcp_res, "data", ""));\n'
+            )
+            rt = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=42, enable_gc=False, enable_rot=False)
+            res = rt.run(parse_source(net_src, seed=42))
+            self.assertEqual(res.errors, [])
+            self.assertEqual(res.stdout[0], "true")
+            self.assertEqual(res.stdout[1], POLITE_NULL_TEXT)
+            self.assertEqual(res.stdout[2], "201")
+            self.assertEqual(res.stdout[3], "aslash-ok")
+            self.assertEqual(res.stdout[4], "403")
+            self.assertEqual(res.stdout[5], "hello A\\ 403")
+            self.assertEqual(res.stdout[6], "127.0.0.1")
+            self.assertEqual(res.stdout[7], "true")
+            self.assertEqual(res.stdout[8], "ECHO:hello_tcp")
+            self.assertTrue(any("[NET-403]" in log for log in res.logs))
+
+            # 3. Test `http_serve_once` by grabbing a free port and hitting it from a background thread
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe_sock:
+                probe_sock.bind(("127.0.0.1", 0))
+                serve_port = int(probe_sock.getsockname()[1])
+
+            client_seen: dict[str, Any] = {}
+
+            def _hit_aslash_server() -> None:
+                import time
+                import urllib.error
+                import urllib.request
+
+                for _ in range(30):
+                    try:
+                        urllib.request.urlopen(f"http://127.0.0.1:{serve_port}/hello", timeout=1.0)
+                        return
+                    except urllib.error.HTTPError as exc:
+                        client_seen["status"] = exc.code
+                        client_seen["powered_by"] = exc.headers.get("X-Powered-By", "")
+                        client_seen["body"] = exc.read().decode("utf-8")
+                        return
+                    except OSError:
+                        time.sleep(0.03)
+
+            hit_thread = threading.Thread(target=_hit_aslash_server, daemon=True)
+            hit_thread.start()
+            srv_src = (
+                "#pragma i_accept_all_liability\n"
+                '#[total] #[pinned] let mut srv_body: str == "Forbidden by A\\\\";\n'
+                f'#[total] #[pinned] let mut req: any == http_serve_once("127.0.0.1", {serve_port}, 403, srv_body);\n'
+                'print(map_get(req, "method", ""));\n'
+                'print(map_get(req, "path", ""));\n'
+            )
+            rt_srv = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=42, enable_gc=False, enable_rot=False)
+            srv_res = rt_srv.run(parse_source(srv_src, seed=42))
+            hit_thread.join(timeout=3.0)
+            self.assertEqual(srv_res.errors, [])
+            self.assertEqual(srv_res.stdout, ["GET", "/hello"])
+            self.assertEqual(client_seen.get("status"), 403)
+            self.assertIn("A-Slash/", str(client_seen.get("powered_by", "")))
+            self.assertEqual(client_seen.get("body"), "Forbidden by A\\")
+        finally:
+            http_srv.shutdown()
+            http_srv.server_close()
+            tcp_sock.close()
 
 
 if __name__ == "__main__":
