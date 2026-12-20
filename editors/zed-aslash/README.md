@@ -15,5 +15,3 @@ Syntax highlighting, bracket matching, indentation, symbol outline, and polite l
 - `// praise: ...` → doc comment (`@comment.doc`)
 - Bare `// ...` → highlighted as `@emphasis.strong` to warn you it will execute at runtime!
 - `#pragma i_accept_all_liability`, `#[pinned]`, `====`, `!!!`, `...`, `maybe`, `later`, `SpellCard`, and built-in stdlib functions (`homo`, `cmp_le`, `map_new`, etc.) all have dedicated highlighting.
-
-> **Note**: While `HarcicYang/A-Slash` is private on GitHub, `extension.toml` points `[grammars.aslash]` to the local git repository via `file://`. Once the repository is made public, you can switch `repository` to `"https://github.com/HarcicYang/A-Slash"` and pin `rev` to the commit SHA.
