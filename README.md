@@ -186,7 +186,7 @@ uv run aslash --reset-sandbox
 
 ---
 
-## §8.5 Verification (For Skeptics)
+## §8.5 Verification & Editor Support
 
 ```bash
 uv run pytest -v
@@ -194,6 +194,8 @@ uv run ruff check src tests
 uv run ruff format --check src tests
 uv run pyrefly check src tests
 ```
+
+- **Zed Editor Extension**: Included in [`editors/zed-aslash/`](editors/zed-aslash/README.md) with a real Tree-sitter grammar (`tree-sitter-aslash`), `.403` syntax highlighting, symbol outline, and polite `// sorry, please ignore: ` line commenting. Install via Zed command palette → `zed: install dev extension` → select `editors/zed-aslash/`.
 
 ---
 

@@ -186,7 +186,7 @@ uv run aslash --reset-sandbox
 
 ---
 
-## §8.5 给怀疑论者的校验命令
+## §8.5 校验命令与编辑器支持
 
 ```bash
 uv run pytest -v
@@ -194,6 +194,8 @@ uv run ruff check src tests
 uv run ruff format --check src tests
 uv run pyrefly check src tests
 ```
+
+- **Zed 编辑器扩展**：内置于 [`editors/zed-aslash/`](editors/zed-aslash/README.md)，包含真实 Tree-sitter 语法（`tree-sitter-aslash`）、`.403` 语法高亮、函数大纲，以及按 `Ctrl+/` 自动道歉的 `// sorry, please ignore: ` 行注释。在 Zed 中运行命令面板 `zed: install dev extension` 并选择 `editors/zed-aslash/` 即可安装。
 
 ---
 

@@ -1,0 +1,12 @@
+id = "aslash"
+name = "A\\ (A-Slash)"
+version = "0.4.3"
+schema_version = 1
+authors = ["HarcicYang"]
+description = "Syntax highlighting, brackets, indents, and outline support for A\\ (A-Slash) (.403) — The World's Worst Programming Language."
+repository = "https://github.com/HarcicYang/A-Slash"
+
+[grammars.aslash]
+repository = "file:///run/media/harcic8042/HarcicYang/projects/A-Slash"
+rev = "0e72645b7e6a0426d4f8e07ea55c3e58324baefe"
+path = "editors/zed-aslash/grammars/tree-sitter-aslash"
