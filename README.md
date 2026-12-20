@@ -2,7 +2,7 @@
 
 > **The World's Worst Programming Language — Production-Ready™ Since 5 Minutes Ago.**
 
-**English** | [简体中文](README.zh-CN.md) | [Language Spec](docs/LANGUAGE_SPEC.md) | [CLI & Toolchain](docs/CLI_AND_TOOLCHAIN.md) | [AGENTS.md](AGENTS.md)
+**English** | [简体中文](README.zh-CN.md) | [Language Spec](docs/LANGUAGE_SPEC.md) | [CLI & Toolchain](docs/CLI_AND_TOOLCHAIN.md)
 
 ![build: works on my machine](https://img.shields.io/badge/build-works_on_my_machine-brightgreen)
 ![memory safety: 0%](https://img.shields.io/badge/memory_safety-0%25_(Zero--Safety)-red)

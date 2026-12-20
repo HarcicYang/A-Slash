@@ -2,7 +2,7 @@
 
 > **世界上最烂的编程语言——五分钟前正式宣布 Production-Ready™。**
 
-[English](README.md) | **简体中文** | [语言规范](docs/LANGUAGE_SPEC.zh-CN.md) | [CLI 与工具链](docs/CLI_AND_TOOLCHAIN.zh-CN.md) | [AGENTS.md](AGENTS.md)
+[English](README.md) | **简体中文** | [语言规范](docs/LANGUAGE_SPEC.zh-CN.md) | [CLI 与工具链](docs/CLI_AND_TOOLCHAIN.zh-CN.md)
 
 ![构建: 在我机器上能跑](https://img.shields.io/static/v1?label=%E6%9E%84%E5%BB%BA&message=%E5%9C%A8%E6%88%91%E6%9C%BA%E5%99%A8%E4%B8%8A%E8%83%BD%E8%B7%91&color=brightgreen)
 ![内存安全: 0% (零安全性)](https://img.shields.io/static/v1?label=%E5%86%85%E5%AD%98%E5%AE%89%E5%85%A8&message=0%25%20%28%E9%9B%B6%E5%AE%89%E5%85%A8%E6%80%A7%29&color=red)
