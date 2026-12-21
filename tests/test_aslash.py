@@ -340,6 +340,7 @@ class TestAlignmentEventsCaffeineAndCLI(unittest.TestCase):
         gacha = run_teyvat_gacha(self.sandbox, random.Random(99), pulls=90)
         self.assertTrue(gacha["won"])
         self.assertTrue(gacha["o3_unlocked"])
+        self.assertTrue(any("舰长补给全保底，舰长副本零掉落！" in line for line in gacha["lines"]))
 
         hs = check_highspec_project_age(self.sandbox, self.now, fake_project_age=46)
         self.assertTrue(hs["retired"])

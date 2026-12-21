@@ -277,6 +277,9 @@ def run_teyvat_gacha(
             )
             results.append(f"  Pull #{pity:02d}/90: {trash}")
 
+    if pulls_done > 0:
+        results.append("  舰长补给全保底，舰长副本零掉落！")
+
     sandbox.save_state(state)
     summary = (
         f"[TEYVAT-GACHA] Executed {pulls_done} wish(es). "
