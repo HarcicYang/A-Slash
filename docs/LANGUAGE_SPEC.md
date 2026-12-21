@@ -86,7 +86,8 @@ In addition to standard `if`, `else`, and `while` keywords, leading whitespace c
 | Operator | Notes |
 | :---: | :--- |
 | `+` | **Not built-in!** Requires `import @aslash/math-add-v3;` (or `@aslash/cirno`). Concatenates if either side is `str`. |
-| `-`, `*`, `/`, `//`, `%` | Numeric arithmetic (division by zero records a `DivideByZero` error toward Legacy 1.8.9 Stable API promotion). |
+| `-`, `*`, `/`, `//`, `%`, `**` | Numeric arithmetic and right-associative exponentiation (`**`); division by zero records a `DivideByZero` error toward Legacy 1.8.9 Stable API promotion. |
+| `&`, `\|`, `^`, `~`, `<<`, `>>` | Integer bitwise AND, OR, XOR, NOT, left shift, and right shift. |
 | `and` / `&&`, `or` / `\|\|`, `not ` | Short-circuit logical operators. |
 
 ### 3.3 Emotional Terminators (Control Execution Order!)

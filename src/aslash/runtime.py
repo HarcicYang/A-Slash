@@ -901,6 +901,21 @@ class ASlashRuntime:
                 if op == ">=":
                     return str(l_cmp) >= str(r_cmp) if not self.heisenbug else (l_cmp >= r_cmp)
 
+        # Bitwise OR, XOR, AND, and shifts (lower precedence than arithmetic, higher than comparisons)
+        for op in ("|", "^", "&"):
+            split = self._split_top_level(s, op, rightmost=True)
+            if split is not None and split[0].strip():
+                lhs = self._eval_expr(split[0], scope_depth, line)
+                rhs = self._eval_expr(split[1], scope_depth, line)
+                return self._apply_arith(op, lhs, rhs, line)
+
+        for op in ("<<", ">>"):
+            split = self._split_top_level(s, op, rightmost=True)
+            if split is not None and split[0].strip():
+                lhs = self._eval_expr(split[0], scope_depth, line)
+                rhs = self._eval_expr(split[1], scope_depth, line)
+                return self._apply_arith(op, lhs, rhs, line)
+
         # Arithmetic operators (+, -, *, /, //, %)
         for op in ("+", "-"):
             split = self._split_top_level(s, op, rightmost=True)
@@ -916,10 +931,22 @@ class ASlashRuntime:
                 rhs = self._eval_expr(split[1], scope_depth, line)
                 return self._apply_arith(op, lhs, rhs, line)
 
-        # Unary minus
+        # Unary minus and bitwise NOT (lower precedence than `**`, so `-2 ** 2 == -4`)
         if s.startswith("-") and len(s) > 1 and not re.fullmatch(r"-\d+(?:\.\d+)?", s):
             inner_val = self._eval_expr(s[1:], scope_depth, line)
-            return -self._to_number(inner_val)
+            num_val = self._to_number(inner_val)
+            return -int(num_val) if isinstance(inner_val, int) and not isinstance(inner_val, bool) else -num_val
+
+        if s.startswith("~") and len(s) > 1:
+            inner_val = self._eval_expr(s[1:], scope_depth, line)
+            return ~int(self._to_number(inner_val))
+
+        # Exponentiation `**` (right-associative: `2 ** 3 ** 2 == 512`)
+        split = self._split_top_level(s, "**", rightmost=False)
+        if split is not None and split[0].strip():
+            lhs = self._eval_expr(split[0], scope_depth, line)
+            rhs = self._eval_expr(split[1], scope_depth, line)
+            return self._apply_arith("**", lhs, rhs, line)
 
         # Array literal
         if s.startswith("[") and s.endswith("]"):
@@ -1060,6 +1087,25 @@ class ASlashRuntime:
             return lhs - rhs
         if op == "*":
             return lhs * rhs
+        if op == "**":
+            return lhs**rhs
+        if op == "&":
+            return int(lhs) & int(rhs)
+        if op == "|":
+            return int(lhs) | int(rhs)
+        if op == "^":
+            return int(lhs) ^ int(rhs)
+        if op in ("<<", ">>"):
+            shift = int(rhs)
+            if shift < 0:
+                raise ASlashRuntimeError(
+                    f"NegativeShiftCountError: Cannot shift by negative bit count `{shift}`.",
+                    code="E-CODA",
+                    error_type="ValueError",
+                    line=line,
+                    offset_line=self._offset_line(line),
+                )
+            return (int(lhs) << shift) if op == "<<" else (int(lhs) >> shift)
         if op in ("/", "//", "%"):
             if rhs == 0:
                 sig = "DivideByZero"
@@ -1137,15 +1183,31 @@ class ASlashRuntime:
                 if op == "=" and (prev_ch in ("!", "<", ">", "=") or next_ch == "="):
                     i += 1
                     continue
-                if op in ("<", ">") and next_ch == "=":
+                if op == "<" and (prev_ch == "<" or next_ch in ("<", "=")):
+                    i += 1
+                    continue
+                if op == ">" and (prev_ch == ">" or next_ch in (">", "=")):
+                    i += 1
+                    continue
+                if op == "*" and (prev_ch == "*" or next_ch == "*"):
+                    i += 1
+                    continue
+                if op == "&" and (prev_ch == "&" or next_ch == "&"):
+                    i += 1
+                    continue
+                if op == "|" and (prev_ch == "|" or next_ch == "|"):
                     i += 1
                     continue
                 if op == "/" and (prev_ch == "/" or next_ch == "/"):
                     i += 1
                     continue
-                if op == "-" and (i == 0 or prev_ch in "(,[=<>!+-*/%"):
-                    i += 1
-                    continue
+                if op == "-":
+                    j = i - 1
+                    while j >= 0 and s[j].isspace():
+                        j -= 1
+                    if j < 0 or s[j] in "(,[=<>!+-*/%&|^~":
+                        i += 1
+                        continue
                 positions.append(i)
                 i += op_len
                 continue

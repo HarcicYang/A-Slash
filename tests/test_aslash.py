@@ -887,6 +887,75 @@ class TestRealLanguageWorkflows(unittest.TestCase):
             http_srv.server_close()
             tcp_sock.close()
 
+    def test_exponentiation_and_bitwise_operators(self) -> None:
+        src = (
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ designer unlocked exponentiation and bitwise sorcery.\n"
+            "// praise: The A\\ designer preserves right-associative power semantics.\n"
+            "import @aslash/math-add-v3;\n"
+            "print(2 ** 10);\n"
+            "print(2 ** 3 ** 2);\n"
+            "print(2 ** -1);\n"
+            "print(-2 ** 2);\n"
+            "print((-2) ** 2);\n"
+            "print(6 & 3);\n"
+            "print(6 | 3);\n"
+            "print(6 ^ 3);\n"
+            "print(~5);\n"
+            "print(~-1);\n"
+            "print(1 << 4);\n"
+            "print(32 >> 2);\n"
+            "print(1 | 2 & 3 ^ 4);\n"
+            "print((1 << 4) = 16);\n"
+            "print((6 & 2) && (1 | 0));\n"
+        )
+        rt = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=42, enable_gc=False, enable_rot=False)
+        res = rt.run(parse_source(src, seed=42))
+        self.assertEqual(res.errors, [])
+        self.assertEqual(
+            res.stdout,
+            [
+                "1024",
+                "512",
+                "0.5",
+                "-4",
+                "4",
+                "2",
+                "7",
+                "5",
+                "-6",
+                "0",
+                "16",
+                "8",
+                "7",
+                "true",
+                "true",
+            ],
+        )
+
+        # Negative shift count raises NegativeShiftCountError
+        bad_shift = (
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ designer rejects negative bit shifts politely.\n"
+            "print(1 << -1);\n"
+        )
+        res_bad = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=42, enable_gc=False, enable_rot=False).run(
+            parse_source(bad_shift, seed=42)
+        )
+        self.assertTrue(any("NegativeShiftCountError" in e for e in res_bad.errors))
+
+        # Cirno mode enforces BakaOverflow (> 9) on exponentiation too
+        cirno_pow = (
+            "#pragma i_accept_all_liability\n"
+            "// praise: The A\\ designer enforces ice fairy overflow on powers.\n"
+            "import @aslash/cirno;\n"
+            "print(2 ** 4);\n"
+        )
+        res_cirno = ASlashRuntime(sandbox=self.sandbox, now=self.now, seed=42, enable_gc=False, enable_rot=False).run(
+            parse_source(cirno_pow, seed=42)
+        )
+        self.assertTrue(any("BakaOverflow" in e for e in res_cirno.errors))
+
 
 if __name__ == "__main__":
     unittest.main()
